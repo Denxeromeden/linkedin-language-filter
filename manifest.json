@@ -1,5 +1,5 @@
 {
-  "manifest_version": 2,
+  "manifest_version": 3,
   "name": "LinkedIn jobs filter",
   "version": "1.3.1",
 
@@ -11,12 +11,43 @@
 
   "content_scripts": [
     {
-      "matches": ["*://*.linkedin.com/*"],
+      "matches": ["*://*.linkedin.com/jobs/*"],
       "js": ["./dist/main.js"]
     }
   ],
   "background": {
     "scripts": ["./src/background.js"]
   },
-  "permissions": ["webRequest", "webRequestBlocking", "*://*.linkedin.com/*"]
+  "action": {
+    "default_popup": "src/langSelector.html",
+    "default_icon": "icons/icon48.png",
+    "default_title": "LinkedIn Jobs Language Filter"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["src/langSelector.html"],
+      "matches": ["*://*.linkedin.com/*"]
+    }
+  ],
+  "permissions": [
+    "webRequest",
+    "webRequestBlocking",
+    "webRequestFilterResponse",
+    "cookies",
+    "declarativeNetRequest"
+  ],
+  "host_permissions": [
+    "*://*.linkedin.com/jobs/*",
+    "*://*.linkedin.com/voyager/api/*",
+    "*://*.linkedin.com/flagship-web/*"
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "ruleset_1",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
+  }
 }

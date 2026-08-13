@@ -27,7 +27,4 @@ Moreover, you can filter jobs using the language filter at the top
 
 ![image](https://github.com/M1h4n1k/linkedin-language-filter/assets/82715719/d7ca252b-e6ac-425c-9689-03164cd885e1)
 
-## TODO
 
-- Improve design of the language selector and make it more similar to the others
-- Probably save the languages to some storage so that the user doesn't have to set the filters each time

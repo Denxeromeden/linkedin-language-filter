@@ -1,111 +1,49 @@
-<li class="search-reusables__primary-filter">
+<div class="_1e5cedba e1f058a3" data-display-contents="true" style="position: relative; display: inline-block; margin-right: 8px;">
   <div
-    class="search-reusables__filter-trigger-and-dropdown"
-    data-basic-filter-parameter-name="lang"
+    role="button"
+    tabindex="0"
+    class="_2b1a40c2 _352ce2b1 _94cc7cda e5c081a2 _78aa31a5 _1cbfc399 d906bc9a _48b8dee3 a93e87cd _88f38042"
+    id="searchFilter_lang"
+    aria-expanded="false"
+    style="cursor: pointer; display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 16px; border: 1px solid rgba(0,0,0,0.15); background: #fff; font-size: 14px; font-weight: 600; color: rgba(0,0,0,0.9); height: 32px;"
   >
-    <div id="hoverable-outlet-lang-filter-value-0">
-      <div
-        id="artdeco-hoverable-artdeco-gen-lang-1"
-        class="artdeco-hoverable-content artdeco-hoverable-content--visible reusable-search-filters-trigger-dropdown__content artdeco-hoverable-content--inverse-theme artdeco-hoverable-content--default-spacing artdeco-hoverable-content--bottom-placement"
-        tabindex="-1"
-        role="tooltip"
-        aria-hidden="false"
-        style="top: 38.8px"
-        placement="bottom"
-        visible=""
-      >
-        <div class="artdeco-hoverable-content__shell">
-          <div class="artdeco-hoverable-content__content">
-            <form>
-              <fieldset
-                class="reusable-search-filters-trigger-dropdown__container"
-              >
-                <legend class="a11y-text">Filter results by: Lang</legend>
-                <div class="pl4 pr6">
-                  <ul
-                    id="lang-options-container"
-                    class="list-style-none relative search-reusables__collection-values-container search-reusables__collection-values-container--50vh"
-                  >
-                    <!-- Language options will be inserted here -->
-                  </ul>
-                  <!---->
-                </div>
-                <hr class="reusable-search-filters__divider m0 mt3" />
-                <div
-                  class="reusable-search-filters-buttons display-flex justify-flex-end mt3 ph2"
-                >
-                  <button
-                    data-test-reusables-filter-cancel-button="true"
-                    data-control-name="filter_pill_cancel"
-                    aria-label="Cancel lang filter"
-                    id="lang_cancel"
-                    class="artdeco-button artdeco-button--muted artdeco-button--2 artdeco-button--tertiary ember-view"
-                    type="button"
-                  >
-                    <!---->
-                    <span class="artdeco-button__text"> Cancel </span>
-                  </button>
-                  <button
-                    data-test-reusables-filter-apply-button="true"
-                    data-control-name="filter_show_results"
-                    aria-label="Apply current filter to show results"
-                    id="lang_show"
-                    class="artdeco-button artdeco-button--2 artdeco-button--primary ember-view ml2"
-                    type="button"
-                  >
-                    <!---->
-                    <span class="artdeco-button__text"> Show results </span>
-                  </button>
-                </div>
-              </fieldset>
-            </form>
-          </div>
-        </div>
-        <div class="artdeco-hoverable-content__arrow" aria-hidden="true"></div>
-      </div>
+    <div class="dc91e787 _3677df2f _74bb146e _2af05753 _8fdf105d _6b2a2df0 _0c7584b0 _2af05753 e1f058a3" style="display: flex; align-items: center; gap: 4px;">
+      <span>Language</span>
+      <span id="langsCount" style="display: none; background: #0a66c2; color: #fff; border-radius: 50%; width: 18px; height: 18px; font-size: 11px; align-items: center; justify-content: center; margin-left: 4px;"></span>
+      <svg xmlns="http://www.w3.org/2000/svg" id="caret-small" fill="currentColor" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" style="width: 16px; height: 16px; margin-left: 2px;">
+        <path d="M8 11 3 6h10Z"></path>
+      </svg>
     </div>
-    <span
-      tabindex="-1"
-      id="ember_lang4"
-      class="artdeco-hoverable-trigger artdeco-hoverable-trigger--content-placed-bottom ember-view"
-    >
-      <button
-        class="artdeco-pill artdeco-pill--slate artdeco-pill--choice artdeco-pill--2 search-reusables__filter-pill-button reusable-search-filter-trigger-and-dropdown__trigger"
-        id="searchFilter_lang"
-        aria-controls="artdeco-hoverable-artdeco-gen-lang-1"
-        aria-expanded="true"
-        aria-label="Lang filter."
-        type="button"
-      >
-        <!---->
-        Language
-        <!---->
-
-        <span
-          id="langsCount"
-          style="display: none"
-          class="search-reusables__pill-button-count"
-          aria-hidden="true"
-        >
-        </span>
-        <svg
-          role="none"
-          aria-hidden="true"
-          class="search-reusables__pill-button-caret-icon"
-          xmlns="http://www.w3.org/2000/svg"
-          width="16"
-          height="16"
-          viewBox="0 0 16 16"
-          data-supported-dps="16x16"
-          data-test-icon="caret-small"
-        >
-          <!---->
-          <use href="#caret-small" width="16" height="16"></use>
-        </svg>
-      </button>
-      <div id="artdeco-gen-lang6" class="ember-view">
-        <div id="ember_lang5" class="ember-view"></div>
-      </div>
-    </span>
   </div>
-</li>
+
+  <div
+    id="lang-dropdown-panel"
+    style="display: none; position: absolute; top: calc(100% + 4px); left: 0; z-index: 1000; background: #fff; border: 1px solid rgba(0,0,0,0.15); border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); width: 280px; padding: 12px;"
+  >
+    <div style="font-weight: 600; font-size: 14px; margin-bottom: 8px; color: rgba(0,0,0,0.9);">Filter results by: Lang</div>
+    <div style="max-height: 250px; overflow-y: auto; border: 1px solid rgba(0,0,0,0.08); border-radius: 4px; padding: 4px; margin-bottom: 12px;">
+      <ul
+        id="lang-options-container"
+        style="list-style: none; padding: 0; margin: 0;"
+      >
+        <!-- Language options will be inserted here -->
+      </ul>
+    </div>
+    <div style="display: flex; justify-content: flex-end; gap: 8px;">
+      <button
+        id="lang_cancel"
+        type="button"
+        style="padding: 6px 12px; border: 1px solid rgba(0,0,0,0.6); background: transparent; border-radius: 16px; cursor: pointer; font-weight: 600; font-size: 14px;"
+      >
+        Cancel
+      </button>
+      <button
+        id="lang_show"
+        type="button"
+        style="padding: 6px 12px; border: none; background: #0a66c2; color: #fff; border-radius: 16px; cursor: pointer; font-weight: 600; font-size: 14px;"
+      >
+        Show results
+      </button>
+    </div>
+  </div>
+</div>
