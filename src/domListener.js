@@ -1,5 +1,16 @@
-import { DEBOUNCE_TIMEOUT, CLICK_SUPPRESS_TIMEOUT } from "./constants.js";
-import { getSignificantUrl, cachedJobDescriptions, processPosting, processAllCards } from "./jobCardManager.js";
+import {
+  DEBOUNCE_TIMEOUT,
+  CLICK_SUPPRESS_TIMEOUT,
+  isSearchResultsUrl,
+  isSearchResultsPage,
+} from "./constants.js";
+import {
+  getSignificantUrl,
+  cachedJobDescriptions,
+  processPosting,
+  processAllCards,
+} from "./jobCardManager.js";
+import { buttonAdder, teardownPageEffects } from "./uiInjector.js";
 
 let lastCardClickTime = 0;
 
@@ -9,6 +20,7 @@ export const initDomListeners = () => {
   document.addEventListener(
     "click",
     (e) => {
+      if (!isSearchResultsPage()) return;
       const card = e.target.closest(
         'li[data-occludable-job-id], li.jobs-search-results__list-item, div[class*="job-card"], .scaffold-layout__list-item'
       );
@@ -23,17 +35,29 @@ export const initDomListeners = () => {
   const body = document.querySelector("body");
   if (body) {
     const observer = new MutationObserver(() => {
-      if (oldHref !== document.location.href) {
-        const newHref = document.location.href;
-        const oldSig = getSignificantUrl(oldHref);
-        const newSig = getSignificantUrl(newHref);
-        oldHref = newHref;
-        if (oldSig !== newSig) {
-          cachedJobDescriptions.map((posting) => {
-            processPosting(posting);
-          });
-          processAllCards();
-        }
+      if (oldHref === document.location.href) return;
+
+      const newHref = document.location.href;
+      const oldSupported = isSearchResultsUrl(oldHref);
+      const newSupported = isSearchResultsUrl(newHref);
+      const oldSig = getSignificantUrl(oldHref);
+      const newSig = getSignificantUrl(newHref);
+      oldHref = newHref;
+
+      if (!newSupported) {
+        // Only undo effects the extension created; never touch other pages.
+        if (oldSupported) teardownPageEffects();
+        return;
+      }
+      if (!oldSupported) {
+        buttonAdder();
+        return;
+      }
+      if (oldSig !== newSig) {
+        cachedJobDescriptions.map((posting) => {
+          processPosting(posting);
+        });
+        processAllCards();
       }
     });
     observer.observe(body, { childList: true, subtree: true });
@@ -47,6 +71,7 @@ export const initDomListeners = () => {
 
   if (target) {
     const domObserver = new MutationObserver((mutations) => {
+      if (!isSearchResultsPage()) return;
       if (Date.now() - lastCardClickTime < CLICK_SUPPRESS_TIMEOUT) return;
 
       const hasAddedNodes = mutations.some((m) => m.addedNodes && m.addedNodes.length > 0);
@@ -54,6 +79,7 @@ export const initDomListeners = () => {
 
       if (mutationTimeout) clearTimeout(mutationTimeout);
       mutationTimeout = setTimeout(() => {
+        if (!isSearchResultsPage()) return;
         if (Date.now() - lastCardClickTime < CLICK_SUPPRESS_TIMEOUT) return;
         processAllCards();
       }, DEBOUNCE_TIMEOUT);

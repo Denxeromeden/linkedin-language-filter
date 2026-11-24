@@ -4,6 +4,20 @@ const LINKEDIN_JOBS_REFERER = "https://www.linkedin.com/jobs/search-results/";
 const VOYAGER_POSTING_DECORATION =
   "com.linkedin.voyager.deco.jobs.web.shared.WebFullJobPosting-65";
 
+// Background scripts are loaded unbundled, so this mirrors constants.js.
+const isSearchResultsUrl = (url) => {
+  if (!url) return false;
+  try {
+    const { hostname, pathname } = new URL(url);
+    return (
+      (hostname === "linkedin.com" || hostname.endsWith(".linkedin.com")) &&
+      pathname.replace(/\/+$/, "") === "/jobs/search-results"
+    );
+  } catch (e) {
+    return false;
+  }
+};
+
 // LinkedIn's flagship-web page-data endpoints now reject requests that have no
 // Referer header (observed 2026-11-22; they answer 500 with an empty body).
 // Requests made by the extension itself do not carry a Referer, so add one.
@@ -324,6 +338,10 @@ const listener = (type) => {
 browser.webRequest.onBeforeRequest.addListener(
   (requestDetails) => {
     const url = requestDetails.url;
+    // Only intercept GraphQL traffic that belongs to the search-results page.
+    if (requestDetails.documentUrl && !isSearchResultsUrl(requestDetails.documentUrl)) {
+      return {};
+    }
     if (
       url.includes("jobCardPrefetchQuery") ||
       url.includes("JOB_DESCRIPTION_CARD") ||
@@ -348,7 +366,12 @@ browser.webRequest.onBeforeRequest.addListener(
 );
 
 browser.runtime.onMessage.addListener((message, sender) => {
-  if (message.type === "fetchJobDescription" && message.jobId && sender.tab) {
+  if (
+    message.type === "fetchJobDescription" &&
+    message.jobId &&
+    sender.tab &&
+    isSearchResultsUrl(sender.tab.url)
+  ) {
     fetchJobDescriptions([message.jobId], sender.tab.id);
   }
 });

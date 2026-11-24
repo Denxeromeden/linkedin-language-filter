@@ -1,14 +1,21 @@
 import languages from "./languagesISO3.js";
 import { lngDetector } from "./languageDetector.js";
-import { langsSelected, processAllCards } from "./jobCardManager.js";
+import { isSearchResultsPage } from "./constants.js";
+import {
+  langsSelected,
+  processAllCards,
+  clearCardEffects,
+} from "./jobCardManager.js";
 
 // querySelector shortcut
 const qr = (selector) => document.querySelector(selector);
 
 let isAddingButton = false;
+let outsideClickHandler = null;
 
 // Adds language selector to the filters bar
 export const buttonAdder = async () => {
+  if (!isSearchResultsPage()) return;
   if (isAddingButton) return;
   if (qr("#searchFilter_lang") !== null) return;
 
@@ -38,9 +45,11 @@ export const buttonAdder = async () => {
   try {
     const data = await fetch(browser.runtime.getURL("./src/langSelector.html"));
     const selectorHTML = await data.text();
+    if (!isSearchResultsPage()) return;
     if (qr("#searchFilter_lang") !== null) return;
 
     const wrapper = document.createElement("div");
+    wrapper.id = "linkedin-lang-filter-root";
     wrapper.className = "e7a47a56 _1d9c1239";
     wrapper.setAttribute("data-display-contents", "true");
     wrapper.style.display = "inline-flex";
@@ -107,12 +116,16 @@ export const buttonAdder = async () => {
       });
     }
 
-    document.addEventListener("click", (e) => {
+    if (outsideClickHandler) {
+      document.removeEventListener("click", outsideClickHandler);
+    }
+    outsideClickHandler = (e) => {
       const container = qr("#searchFilter_lang")?.closest("div._1e5cedba");
       if (container && !container.contains(e.target)) {
         hideSelectorOptions();
       }
-    });
+    };
+    document.addEventListener("click", outsideClickHandler);
 
     const countEl = qr("#langsCount");
     const filterBtnEl = qr("#searchFilter_lang");
@@ -164,4 +177,14 @@ export const buttonAdder = async () => {
   } finally {
     isAddingButton = false;
   }
+};
+
+export const teardownPageEffects = () => {
+  if (outsideClickHandler) {
+    document.removeEventListener("click", outsideClickHandler);
+    outsideClickHandler = null;
+  }
+  qr("#linkedin-lang-filter-root")?.remove();
+  qr("#searchFilter_lang")?.remove();
+  clearCardEffects();
 };

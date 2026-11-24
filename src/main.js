@@ -1,6 +1,6 @@
 import { buttonAdder } from "./uiInjector.js";
 import { initDomListeners, getLastCardClickTime } from "./domListener.js";
-import { CLICK_SUPPRESS_TIMEOUT } from "./constants.js";
+import { CLICK_SUPPRESS_TIMEOUT, isSearchResultsPage } from "./constants.js";
 import {
   processDefault,
   processPrefetch,
@@ -15,12 +15,13 @@ const qr = (selector) => document.querySelector(selector);
 
 initDomListeners();
 
-if (qr("#searchFilter_lang") === null) {
+if (isSearchResultsPage() && qr("#searchFilter_lang") === null) {
   buttonAdder();
 }
 
 // listen for messages from background script
 browser.runtime.onMessage.addListener((data) => {
+  if (!isSearchResultsPage()) return;
   const processors = {
     default: processDefault,
     prefetch: processPrefetch,

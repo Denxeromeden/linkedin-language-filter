@@ -1,4 +1,4 @@
-import { logger, MAX_MEMO_SIZE } from "./constants.js";
+import { logger, MAX_MEMO_SIZE, isSearchResultsPage } from "./constants.js";
 import { memoSet, detectLanguageMemoized, extractTextFromRsc } from "./languageDetector.js";
 
 export const jobCardMap = new Map();
@@ -183,6 +183,28 @@ const findCardTitleElement = (card) => {
   return best;
 };
 
+export const clearCardEffects = () => {
+  document.querySelectorAll(".linkedin-lang-tag").forEach((tag) => tag.remove());
+  document.querySelectorAll("[data-lang-tagged]").forEach((el) => {
+    el.removeAttribute("data-lang-tagged");
+  });
+  document.querySelectorAll("[data-job-lang]").forEach((el) => {
+    el.removeAttribute("data-job-lang");
+  });
+  document.querySelectorAll("[data-linkedin-filter-id]").forEach((el) => {
+    el.removeAttribute("data-linkedin-filter-id");
+  });
+  document.querySelectorAll("[data-linkedin-filter-hidden]").forEach((el) => {
+    el.style.setProperty("display", "", "");
+    el.removeAttribute("data-linkedin-filter-hidden");
+  });
+
+  jobCardMap.clear();
+  cachedJobDescriptions.length = 0;
+  searchJobIds = [];
+  requestedJobIds.clear();
+};
+
 export const findJobCard = (postingId) => {
   if (jobCardMap.has(postingId)) {
     const cached = jobCardMap.get(postingId);
@@ -243,6 +265,7 @@ export const findJobCard = (postingId) => {
 };
 
 export const applyPostingToDOM = (posting) => {
+  if (!isSearchResultsPage()) return false;
   const lang = detectLanguageMemoized(posting.description);
   if (!lang) {
     return false;
@@ -267,13 +290,16 @@ export const applyPostingToDOM = (posting) => {
     !langsSelected.includes(lang)
   ) {
     jobLi.style.setProperty("display", "none", "important");
-  } else {
+    jobLi.setAttribute("data-linkedin-filter-hidden", "true");
+  } else if (jobLi.hasAttribute("data-linkedin-filter-hidden")) {
     jobLi.style.setProperty("display", "", "");
+    jobLi.removeAttribute("data-linkedin-filter-hidden");
   }
   return true;
 };
 
 export const processPosting = (posting) => {
+  if (!isSearchResultsPage()) return;
   if (!cachedJobDescriptions.some((p) => p.entityUrn === posting.entityUrn)) {
     cachedJobDescriptions.push(posting);
   }
@@ -281,6 +307,7 @@ export const processPosting = (posting) => {
 };
 
 export const processAllCards = () => {
+  if (!isSearchResultsPage()) return;
   const resultsContainer = document.querySelector(".scaffold-layout__list, .jobs-search-results-list, ul.jobs-search-results__list") || document.body;
   const titleEls = Array.from(
     resultsContainer.querySelectorAll(CARD_TITLE_SELECTOR)
@@ -334,13 +361,13 @@ export const processAllCards = () => {
     }
 
     if (lang !== null && langsSelected.length !== 0 && !langsSelected.includes(lang)) {
-      if (displayCard.style.display !== "none") {
+      if (!displayCard.hasAttribute("data-linkedin-filter-hidden")) {
         displayCard.style.setProperty("display", "none", "important");
+        displayCard.setAttribute("data-linkedin-filter-hidden", "true");
       }
-    } else {
-      if (displayCard.style.display !== "") {
-        displayCard.style.setProperty("display", "", "");
-      }
+    } else if (displayCard.hasAttribute("data-linkedin-filter-hidden")) {
+      displayCard.style.setProperty("display", "", "");
+      displayCard.removeAttribute("data-linkedin-filter-hidden");
     }
 
     if (lang) {
@@ -354,6 +381,7 @@ export const processAllCards = () => {
 };
 
 export const processBatchJob = (data) => {
+  if (!isSearchResultsPage()) return;
   logger.log(
     "Received batchJob for jobId:",
     data.jobId,
@@ -382,6 +410,7 @@ export const processBatchJob = (data) => {
 };
 
 export const processPrefetch = (data) => {
+  if (!isSearchResultsPage()) return;
   const postings = data.obj.included.filter(
     (obj) => obj.$type === "com.linkedin.voyager.dash.jobs.JobPosting",
   );
@@ -392,12 +421,14 @@ export const processPrefetch = (data) => {
 };
 
 export const processDefault = (data) => {
+  if (!isSearchResultsPage()) return;
   const posting = data.obj.included[0];
   posting.description = posting.descriptionText.text;
   processPosting(posting);
 };
 
 export const processSearchJobIds = (data) => {
+  if (!isSearchResultsPage()) return;
   searchJobIds = data.jobIds;
   logger.log("Received searchJobIds:", searchJobIds.length);
   processAllCards();
