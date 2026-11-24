@@ -27,7 +27,8 @@ describe("LinkedIn Language Filter Utilities", () => {
 
   describe("getSignificantUrl", () => {
     it("should strip currentJobId, position, and refId query parameters", () => {
-      const url = "https://www.linkedin.com/jobs/search/?keywords=Developer&currentJobId=12345678&position=1&refId=abc123xyz";
+      const url =
+        "https://www.linkedin.com/jobs/search/?keywords=Developer&currentJobId=12345678&position=1&refId=abc123xyz";
       const sig = getSignificantUrl(url);
       expect(sig).toBe("/jobs/search/?keywords=Developer");
     });
@@ -45,13 +46,15 @@ describe("LinkedIn Language Filter Utilities", () => {
     });
 
     it("should detect English text correctly", () => {
-      const text = "About the job We are looking for a Senior Software Engineer to build scalable web applications and backend systems using modern JavaScript and TypeScript.";
+      const text =
+        "About the job We are looking for a Senior Software Engineer to build scalable web applications and backend systems using modern JavaScript and TypeScript.";
       const lang = detectLanguageMemoized(text);
       expect(lang).toBe("ENG");
     });
 
     it("should detect German text correctly", () => {
-      const text = "Über den Job Wir suchen einen erfahrenen Softwareentwickler für die Entwicklung von skalierbaren Webanwendungen und Backend-Systemen.";
+      const text =
+        "Über den Job Wir suchen einen erfahrenen Softwareentwickler für die Entwicklung von skalierbaren Webanwendungen und Backend-Systemen.";
       const lang = detectLanguageMemoized(text);
       expect(lang).toBe("DEU");
     });
@@ -59,7 +62,8 @@ describe("LinkedIn Language Filter Utilities", () => {
 
   describe("extractTextFromRsc", () => {
     it("should extract text from RSC payloads", () => {
-      const rscText = '1:{"data":"This is a test job description payload for testing RSC text extraction."}';
+      const rscText =
+        '1:{"data":"This is a test job description payload for testing RSC text extraction."}';
       const extracted = extractTextFromRsc(rscText);
       expect(extracted).toContain("test job description payload");
     });

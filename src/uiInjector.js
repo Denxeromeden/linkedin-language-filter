@@ -1,11 +1,7 @@
 import languages from "./languagesISO3.js";
 import { lngDetector } from "./languageDetector.js";
 import { isSearchResultsPage } from "./constants.js";
-import {
-  langsSelected,
-  processAllCards,
-  clearCardEffects,
-} from "./jobCardManager.js";
+import { langsSelected, processAllCards, clearCardEffects } from "./jobCardManager.js";
 
 // querySelector shortcut
 const qr = (selector) => document.querySelector(selector);
@@ -29,7 +25,10 @@ export const buttonAdder = async () => {
     return;
   }
 
-  const filterList = filtersBar.querySelector("div[role='radiogroup']") || filtersBar.querySelector("nav") || filtersBar;
+  const filterList =
+    filtersBar.querySelector("div[role='radiogroup']") ||
+    filtersBar.querySelector("nav") ||
+    filtersBar;
   if (!filterList) {
     setTimeout(buttonAdder, 500);
     return;
@@ -57,10 +56,12 @@ export const buttonAdder = async () => {
     wrapper.style.marginRight = "8px";
     wrapper.innerHTML = selectorHTML;
 
-    const learnMoreBtn = Array.from(filterList.querySelectorAll("button")).find(
-      (btn) => btn.textContent.trim().includes("Learn more")
+    const learnMoreBtn = Array.from(filterList.querySelectorAll("button")).find((btn) =>
+      btn.textContent.trim().includes("Learn more"),
     );
-    const learnMoreWrapper = learnMoreBtn ? learnMoreBtn.closest("div.e7a47a56") || learnMoreBtn.parentElement : null;
+    const learnMoreWrapper = learnMoreBtn
+      ? learnMoreBtn.closest("div.e7a47a56") || learnMoreBtn.parentElement
+      : null;
 
     if (learnMoreWrapper && learnMoreWrapper.parentNode === filterList) {
       filterList.insertBefore(wrapper, learnMoreWrapper);

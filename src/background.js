@@ -1,8 +1,7 @@
 console.log("[LinkedInFilterBg] Background service started.");
 
 const LINKEDIN_JOBS_REFERER = "https://www.linkedin.com/jobs/search-results/";
-const VOYAGER_POSTING_DECORATION =
-  "com.linkedin.voyager.deco.jobs.web.shared.WebFullJobPosting-65";
+const VOYAGER_POSTING_DECORATION = "com.linkedin.voyager.deco.jobs.web.shared.WebFullJobPosting-65";
 
 // Background scripts are loaded unbundled, so this mirrors constants.js.
 const isSearchResultsUrl = (url) => {
@@ -30,10 +29,7 @@ browser.webRequest.onBeforeSendHeaders.addListener(
     return { requestHeaders: headers };
   },
   {
-    urls: [
-      "https://www.linkedin.com/flagship-web/*",
-      "https://www.linkedin.com/voyager/api/*",
-    ],
+    urls: ["https://www.linkedin.com/flagship-web/*", "https://www.linkedin.com/voyager/api/*"],
   },
   ["blocking", "requestHeaders"],
 );
@@ -174,15 +170,11 @@ const fetchVoyagerJobDescription = async (jobId, csrfToken) => {
     const parsed = JSON.parse(text);
     const description =
       parsed?.data?.description?.text ||
-      parsed?.included?.find((item) => item?.description?.text)?.description
-        ?.text;
+      parsed?.included?.find((item) => item?.description?.text)?.description?.text;
     if (description && description.length >= 50) {
       return { description };
     }
-    console.log(
-      "[LinkedInFilterBg] Voyager fallback returned no description for jobId:",
-      jobId,
-    );
+    console.log("[LinkedInFilterBg] Voyager fallback returned no description for jobId:", jobId);
   } catch (e) {
     console.error("Failed to parse Voyager description for job", jobId, e);
   }
@@ -236,9 +228,7 @@ const searchResultsListener = (requestDetails) => {
   if (requestDetails.url.includes("currentJobId") || requestDetails.url.includes("jobCard")) {
     return {};
   }
-  const filter = browser.webRequest.filterResponseData(
-    requestDetails.requestId,
-  );
+  const filter = browser.webRequest.filterResponseData(requestDetails.requestId);
   const decoder = new TextDecoder("utf-8");
   const encoder = new TextEncoder();
   let str = "";
@@ -281,9 +271,7 @@ browser.webRequest.onHeadersReceived.addListener(
 
 const listener = (type) => {
   return (requestDetails) => {
-    const filter = browser.webRequest.filterResponseData(
-      requestDetails.requestId,
-    );
+    const filter = browser.webRequest.filterResponseData(requestDetails.requestId);
     const decoder = new TextDecoder("utf-8");
     const encoder = new TextEncoder();
     let str = "";
@@ -350,9 +338,7 @@ browser.webRequest.onBeforeRequest.addListener(
     return listener(type)(requestDetails);
   },
   {
-    urls: [
-      "https://www.linkedin.com/voyager/api/graphql*",
-    ],
+    urls: ["https://www.linkedin.com/voyager/api/graphql*"],
   },
   ["blocking"],
 );

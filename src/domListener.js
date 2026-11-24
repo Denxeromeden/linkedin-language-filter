@@ -22,13 +22,13 @@ export const initDomListeners = () => {
     (e) => {
       if (!isSearchResultsPage()) return;
       const card = e.target.closest(
-        'li[data-occludable-job-id], li.jobs-search-results__list-item, div[class*="job-card"], .scaffold-layout__list-item'
+        'li[data-occludable-job-id], li.jobs-search-results__list-item, div[class*="job-card"], .scaffold-layout__list-item',
       );
       if (card) {
         lastCardClickTime = Date.now();
       }
     },
-    true
+    true,
   );
 
   let oldHref = document.location.href;

@@ -76,7 +76,9 @@ export const extractJobIdAnywhere = (card) => {
   const links = card.querySelectorAll("a[href]");
   for (const link of links) {
     const href = link.getAttribute("href") || "";
-    const match = href.match(/(?:currentJobId=|jobId\/|\/jobs\/view\/|\/jobs\/view[^\d]*?)(\d{8,12})/);
+    const match = href.match(
+      /(?:currentJobId=|jobId\/|\/jobs\/view\/|\/jobs\/view[^\d]*?)(\d{8,12})/,
+    );
     if (match) return match[1];
     const generalMatch = href.match(/\b(\d{8,12})\b/);
     if (generalMatch) return generalMatch[1];
@@ -210,13 +212,22 @@ export const clearCardEffects = () => {
 export const findJobCard = (postingId) => {
   if (jobCardMap.has(postingId)) {
     const cached = jobCardMap.get(postingId);
-    if (cached && document.body.contains(cached) && !cached.closest('header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]')) {
+    if (
+      cached &&
+      document.body.contains(cached) &&
+      !cached.closest(
+        'header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]',
+      )
+    ) {
       return cached;
     }
     jobCardMap.delete(postingId);
   }
 
-  const resultsContainer = document.querySelector(".scaffold-layout__list, .jobs-search-results-list, ul.jobs-search-results__list") || document.body;
+  const resultsContainer =
+    document.querySelector(
+      ".scaffold-layout__list, .jobs-search-results-list, ul.jobs-search-results__list",
+    ) || document.body;
 
   let el =
     resultsContainer.querySelector(`[data-linkedin-filter-id="${postingId}"]`) ||
@@ -225,28 +236,48 @@ export const findJobCard = (postingId) => {
     resultsContainer.querySelector(`div[data-entity-urn*="${postingId}"]`) ||
     resultsContainer.querySelector(`a[href*="${postingId}"]`);
 
-  if (el && el.closest('header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]')) {
+  if (
+    el &&
+    el.closest(
+      'header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]',
+    )
+  ) {
     el = null;
   }
 
   let card = null;
   if (el) {
-    card = el.closest('li[data-occludable-job-id], li.jobs-search-results__list-item, [componentkey*="job-card"], div[class*="job-card-container"], div[class*="job-card-list"], article, .scaffold-layout__list-item');
-    if (card && card.closest('header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]')) {
+    card = el.closest(
+      'li[data-occludable-job-id], li.jobs-search-results__list-item, [componentkey*="job-card"], div[class*="job-card-container"], div[class*="job-card-list"], article, .scaffold-layout__list-item',
+    );
+    if (
+      card &&
+      card.closest(
+        'header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]',
+      )
+    ) {
       card = null;
     }
   }
 
-  if ((!card || card === document.body || card === document.documentElement || card.id === "root") && searchJobIds.length > 0) {
+  if (
+    (!card || card === document.body || card === document.documentElement || card.id === "root") &&
+    searchJobIds.length > 0
+  ) {
     const idx = searchJobIds.indexOf(postingId);
     if (idx !== -1) {
       const candidates = Array.from(
         resultsContainer.querySelectorAll(
-          'li[data-occludable-job-id], li.jobs-search-results__list-item, .job-card-container, article, .scaffold-layout__list-item, div[class*="job-card-container"]'
-        )
-      ).filter(node => {
-        if (node.id === "root" || node === document.body || node === document.documentElement) return false;
-        if (node.closest('header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]')) {
+          'li[data-occludable-job-id], li.jobs-search-results__list-item, .job-card-container, article, .scaffold-layout__list-item, div[class*="job-card-container"]',
+        ),
+      ).filter((node) => {
+        if (node.id === "root" || node === document.body || node === document.documentElement)
+          return false;
+        if (
+          node.closest(
+            'header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]',
+          )
+        ) {
           return false;
         }
         return true;
@@ -286,11 +317,7 @@ export const applyPostingToDOM = (posting) => {
     updatePostingLang(titleEl, lang);
   }
 
-  if (
-    lang !== null &&
-    langsSelected.length !== 0 &&
-    !langsSelected.includes(lang)
-  ) {
+  if (lang !== null && langsSelected.length !== 0 && !langsSelected.includes(lang)) {
     jobLi.style.setProperty("display", "none", "important");
     jobLi.setAttribute("data-linkedin-filter-hidden", "true");
   } else if (jobLi.hasAttribute("data-linkedin-filter-hidden")) {
@@ -310,30 +337,43 @@ export const processPosting = (posting) => {
 
 export const processAllCards = () => {
   if (!isSearchResultsPage()) return;
-  const resultsContainer = document.querySelector(".scaffold-layout__list, .jobs-search-results-list, ul.jobs-search-results__list") || document.body;
-  const titleEls = Array.from(
-    resultsContainer.querySelectorAll(CARD_TITLE_SELECTOR)
-  ).filter(el => {
-    if (el.id === "root" || el === document.body || el === document.documentElement) return false;
-    if (el.closest('header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]')) {
-      return false;
-    }
-    const text = el.innerText || el.textContent || "";
-    if (/Applied|Saved|Viewed|reposted/i.test(text) && text.length > 50) return false;
-    return true;
-  });
+  const resultsContainer =
+    document.querySelector(
+      ".scaffold-layout__list, .jobs-search-results-list, ul.jobs-search-results__list",
+    ) || document.body;
+  const titleEls = Array.from(resultsContainer.querySelectorAll(CARD_TITLE_SELECTOR)).filter(
+    (el) => {
+      if (el.id === "root" || el === document.body || el === document.documentElement) return false;
+      if (
+        el.closest(
+          'header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]',
+        )
+      ) {
+        return false;
+      }
+      const text = el.innerText || el.textContent || "";
+      if (/Applied|Saved|Viewed|reposted/i.test(text) && text.length > 50) return false;
+      return true;
+    },
+  );
 
   titleEls.forEach((titleEl, index) => {
-    const displayCard = titleEl.closest(
-      'li[data-occludable-job-id], li.jobs-search-results__list-item, [componentkey*="job-card"], div[class*="job-card-container"], div[class*="job-card-list"], article, .scaffold-layout__list-item'
-    ) || titleEl.parentElement;
+    const displayCard =
+      titleEl.closest(
+        'li[data-occludable-job-id], li.jobs-search-results__list-item, [componentkey*="job-card"], div[class*="job-card-container"], div[class*="job-card-list"], article, .scaffold-layout__list-item',
+      ) || titleEl.parentElement;
     if (!displayCard) return;
-    if (displayCard.closest('header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]')) {
+    if (
+      displayCard.closest(
+        'header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]',
+      )
+    ) {
       return;
     }
 
     let lang = displayCard.getAttribute("data-job-lang") || titleEl.getAttribute("data-job-lang");
-    let jobId = getJobIdFromCard(displayCard, searchJobIds) || getJobIdFromCard(titleEl, searchJobIds);
+    let jobId =
+      getJobIdFromCard(displayCard, searchJobIds) || getJobIdFromCard(titleEl, searchJobIds);
     if (!jobId && searchJobIds[index]) {
       jobId = searchJobIds[index];
     }
@@ -345,7 +385,9 @@ export const processAllCards = () => {
     }
 
     if (!lang && jobId) {
-      const posting = cachedJobDescriptions.find(p => p.entityUrn === `urn:li:fsd_jobPosting:${jobId}`);
+      const posting = cachedJobDescriptions.find(
+        (p) => p.entityUrn === `urn:li:fsd_jobPosting:${jobId}`,
+      );
       if (posting) {
         lang = detectLanguageMemoized(posting.description);
         if (lang) {
@@ -356,7 +398,9 @@ export const processAllCards = () => {
         if (!requestedJobIds.has(jobId)) {
           requestedJobIds.add(jobId);
           try {
-            browser.runtime.sendMessage({ type: "fetchJobDescription", jobId: jobId }).catch(() => {});
+            browser.runtime
+              .sendMessage({ type: "fetchJobDescription", jobId: jobId })
+              .catch(() => {});
           } catch {
             // Ignore messaging failures; the next render pass will retry.
           }
@@ -396,9 +440,13 @@ export const processBatchJob = (data) => {
   );
   // The Voyager fallback returns plain text; the RSC endpoint returns a
   // React Server Components stream that has to be flattened first.
-  const descriptionText =
-    data.description || extractTextFromRsc(data.descriptionText || "");
-  logger.log("Extracted description text length:", descriptionText.length, "preview:", descriptionText.substring(0, 100));
+  const descriptionText = data.description || extractTextFromRsc(data.descriptionText || "");
+  logger.log(
+    "Extracted description text length:",
+    descriptionText.length,
+    "preview:",
+    descriptionText.substring(0, 100),
+  );
   if (descriptionText.length < 50) {
     logger.log("Skipping empty or invalid description for jobId:", data.jobId);
     return;

@@ -32,5 +32,4 @@ export const isSearchResultsUrl = (url) => {
   }
 };
 
-export const isSearchResultsPage = () =>
-  isSearchResultsUrl(window.location.href);
+export const isSearchResultsPage = () => isSearchResultsUrl(window.location.href);
