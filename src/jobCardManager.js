@@ -343,8 +343,18 @@ export const processAllCards = () => {
 };
 
 export const processBatchJob = (data) => {
-  logger.log("Received batchJob for jobId:", data.jobId, "raw length:", data.descriptionText?.length);
-  const descriptionText = extractTextFromRsc(data.descriptionText);
+  logger.log(
+    "Received batchJob for jobId:",
+    data.jobId,
+    "source:",
+    data.description ? "voyager" : "rsc",
+    "raw length:",
+    data.description?.length ?? data.descriptionText?.length,
+  );
+  // The Voyager fallback returns plain text; the RSC endpoint returns a
+  // React Server Components stream that has to be flattened first.
+  const descriptionText =
+    data.description || extractTextFromRsc(data.descriptionText || "");
   logger.log("Extracted description text length:", descriptionText.length, "preview:", descriptionText.substring(0, 100));
   if (descriptionText.length < 50) {
     logger.log("Skipping empty or invalid description for jobId:", data.jobId);
