@@ -10,7 +10,9 @@ export const langsSelected = (() => {
       const parsed = JSON.parse(saved);
       if (Array.isArray(parsed)) return parsed;
     }
-  } catch (e) {}
+  } catch {
+    // Ignore malformed saved preferences and fall back to no filters.
+  }
   return [];
 })();
 export let searchJobIds = [];
@@ -37,23 +39,23 @@ export const getSignificantUrl = (href) => {
 };
 
 export const extractJobIds = (text) => {
-  let ids = [];
-  let matches = text.match(/\b\d{8,12}\b/g);
+  const ids = [];
+  const matches = text.match(/\b\d{8,12}\b/g);
   if (matches) {
     matches.forEach((m) => {
-      let numInt = parseInt(m, 10);
+      const numInt = parseInt(m, 10);
       if (numInt < 1600000000 || numInt > 1899999999) {
         ids.push(m);
       }
     });
   }
-  let urnMatches = text.match(/(?:fsd_jobPosting|jobPosting|jobId)[^\d]*(\d{8,12})/g);
+  const urnMatches = text.match(/(?:fsd_jobPosting|jobPosting|jobId)[^\d]*(\d{8,12})/g);
   if (urnMatches) {
     urnMatches.forEach((m) => {
-      let numMatch = m.match(/\d{8,12}/);
+      const numMatch = m.match(/\d{8,12}/);
       if (numMatch) {
-        let num = numMatch[0];
-        let numInt = parseInt(num, 10);
+        const num = numMatch[0];
+        const numInt = parseInt(num, 10);
         if (numInt < 1600000000 || numInt > 1899999999) {
           ids.push(num);
         }
@@ -141,7 +143,7 @@ export const updatePostingLang = (postingTitle, lang) => {
   }
 
   const expectedPrefix = lang + " · ";
-  let existingTag = postingTitle.querySelector(".linkedin-lang-tag");
+  const existingTag = postingTitle.querySelector(".linkedin-lang-tag");
   if (existingTag) {
     existingTag.textContent = expectedPrefix;
   } else {
@@ -355,7 +357,9 @@ export const processAllCards = () => {
           requestedJobIds.add(jobId);
           try {
             browser.runtime.sendMessage({ type: "fetchJobDescription", jobId: jobId }).catch(() => {});
-          } catch (e) {}
+          } catch {
+            // Ignore messaging failures; the next render pass will retry.
+          }
         }
       }
     }

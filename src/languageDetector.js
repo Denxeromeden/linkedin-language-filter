@@ -75,7 +75,7 @@ export const walkJson = (obj, texts) => {
 };
 
 export const extractTextFromRsc = (text) => {
-  let texts = [];
+  const texts = [];
   const lines = text.split("\n");
   for (const line of lines) {
     const colonIndex = line.indexOf(":");
@@ -84,14 +84,18 @@ export const extractTextFromRsc = (text) => {
       try {
         const parsed = JSON.parse(jsonStr);
         walkJson(parsed, texts);
-      } catch (e) {}
+      } catch {
+        // RSC lines are not always JSON; skip malformed ones.
+      }
     }
   }
   if (texts.length === 0) {
     try {
       const parsed = JSON.parse(text);
       walkJson(parsed, texts);
-    } catch (e) {}
+    } catch {
+      // The payload may be a plain-text description.
+    }
   }
   return texts.join(" ");
 };

@@ -1,6 +1,6 @@
 import { buttonAdder } from "./uiInjector.js";
-import { initDomListeners, getLastCardClickTime } from "./domListener.js";
-import { CLICK_SUPPRESS_TIMEOUT, isSearchResultsPage } from "./constants.js";
+import { initDomListeners } from "./domListener.js";
+import { isSearchResultsPage } from "./constants.js";
 import {
   processDefault,
   processPrefetch,

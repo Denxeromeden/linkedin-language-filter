@@ -48,23 +48,23 @@ const sendMessage = async (message, tabId) => {
 };
 
 const extractJobIds = (text) => {
-  let ids = [];
-  let matches = text.match(/\b\d{8,12}\b/g);
+  const ids = [];
+  const matches = text.match(/\b\d{8,12}\b/g);
   if (matches) {
     matches.forEach((m) => {
-      let numInt = parseInt(m, 10);
+      const numInt = parseInt(m, 10);
       if (numInt < 1600000000 || numInt > 1899999999) {
         ids.push(m);
       }
     });
   }
-  let urnMatches = text.match(/(?:fsd_jobPosting|jobPosting|jobId)[^\d]*(\d{8,12})/g);
+  const urnMatches = text.match(/(?:fsd_jobPosting|jobPosting|jobId)[^\d]*(\d{8,12})/g);
   if (urnMatches) {
     urnMatches.forEach((m) => {
-      let numMatch = m.match(/\d{8,12}/);
+      const numMatch = m.match(/\d{8,12}/);
       if (numMatch) {
-        let num = numMatch[0];
-        let numInt = parseInt(num, 10);
+        const num = numMatch[0];
+        const numInt = parseInt(num, 10);
         if (numInt < 1600000000 || numInt > 1899999999) {
           ids.push(num);
         }
@@ -236,11 +236,11 @@ const searchResultsListener = (requestDetails) => {
   if (requestDetails.url.includes("currentJobId") || requestDetails.url.includes("jobCard")) {
     return {};
   }
-  let filter = browser.webRequest.filterResponseData(
+  const filter = browser.webRequest.filterResponseData(
     requestDetails.requestId,
   );
-  let decoder = new TextDecoder("utf-8");
-  let encoder = new TextEncoder();
+  const decoder = new TextDecoder("utf-8");
+  const encoder = new TextEncoder();
   let str = "";
 
   filter.ondata = (event) => {
@@ -279,21 +279,13 @@ browser.webRequest.onHeadersReceived.addListener(
   ["blocking", "responseHeaders"],
 );
 
-const processPrefetch = (data) => {
-  for (const obj of data.included) {
-    if (obj.$type !== "com.linkedin.voyager.dash.jobs.JobPosting") continue;
-    // ...
-  }
-  return data;
-};
-
 const listener = (type) => {
   return (requestDetails) => {
-    let filter = browser.webRequest.filterResponseData(
+    const filter = browser.webRequest.filterResponseData(
       requestDetails.requestId,
     );
-    let decoder = new TextDecoder("utf-8");
-    let encoder = new TextEncoder();
+    const decoder = new TextDecoder("utf-8");
+    const encoder = new TextEncoder();
     let str = "";
 
     filter.ondata = (event) => {
@@ -302,7 +294,7 @@ const listener = (type) => {
 
     filter.onstop = () => {
       try {
-        let objs = JSON.parse(str);
+        const objs = JSON.parse(str);
         filter.write(encoder.encode(JSON.stringify(objs)));
 
         const jobIds = extractJobIds(str);
@@ -354,7 +346,7 @@ browser.webRequest.onBeforeRequest.addListener(
     ) {
       return {};
     }
-    let type = "graphqlSearch";
+    const type = "graphqlSearch";
     return listener(type)(requestDetails);
   },
   {
