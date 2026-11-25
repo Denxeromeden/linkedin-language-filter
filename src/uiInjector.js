@@ -1,7 +1,13 @@
-import languages from "./languagesISO3.js";
-import { lngDetector } from "./languageDetector.js";
-import { isSearchResultsPage } from "./constants.js";
-import { langsSelected, processAllCards, clearCardEffects } from "./jobCardManager.js";
+import { getLanguageName } from "./languageCodes.js";
+import { isSearchResultsPage, logger } from "./constants.js";
+import {
+  getDetectedLanguages,
+  langsSelected,
+  processAllCards,
+  clearCardEffects,
+  stateReady,
+} from "./jobCardManager.js";
+import { saveSelectedLanguages } from "./storage.js";
 
 // querySelector shortcut
 const qr = (selector) => document.querySelector(selector);
@@ -9,11 +15,95 @@ const qr = (selector) => document.querySelector(selector);
 let isAddingButton = false;
 let outsideClickHandler = null;
 
+const processCards = () => {
+  processAllCards("ui").catch((error) => {
+    logger.error("Could not process job cards:", error);
+  });
+};
+
+const updateFilterButtonState = () => {
+  const countEl = qr("#langsCount");
+  const filterBtnEl = qr("#searchFilter_lang");
+  const hasSelection = langsSelected.length > 0;
+
+  if (countEl) {
+    countEl.innerText = hasSelection ? String(langsSelected.length) : "";
+    countEl.style.display = hasSelection ? "inline-flex" : "none";
+  }
+  if (filterBtnEl) {
+    filterBtnEl.classList.toggle("artdeco-pill--selected", hasSelection);
+    filterBtnEl.style.borderColor = hasSelection ? "#0a66c2" : "rgba(0, 0, 0, 0.15)";
+    filterBtnEl.style.background = hasSelection ? "#eef3f8" : "#fff";
+  }
+};
+
+const renderLanguageOptions = () => {
+  const ul = qr("#lang-options-container");
+  if (!ul) return;
+
+  const languages = getDetectedLanguages().sort((a, b) =>
+    getLanguageName(a).localeCompare(getLanguageName(b)),
+  );
+  if (languages.length === 0) {
+    const empty = document.createElement("li");
+    empty.style.padding = "6px 8px";
+    empty.style.fontSize = "14px";
+    empty.style.color = "rgba(0, 0, 0, 0.6)";
+    empty.textContent = "No languages detected yet";
+    ul.replaceChildren(empty);
+    return;
+  }
+
+  ul.replaceChildren(
+    ...languages.map((code) => {
+      const li = document.createElement("li");
+      li.style.cssText = "display: flex; align-items: center; padding: 6px 8px; cursor: pointer;";
+
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.name = "lang-filter-value";
+      input.id = `lang-${code}`;
+      input.value = code;
+      input.checked = langsSelected.includes(code);
+      input.style.cssText = "margin-right: 8px; cursor: pointer;";
+
+      const label = document.createElement("label");
+      label.htmlFor = input.id;
+      label.style.cssText =
+        "cursor: pointer; font-size: 14px; color: rgba(0, 0, 0, 0.9); width: 100%;";
+      label.textContent = getLanguageName(code);
+
+      li.append(input, label);
+      return li;
+    }),
+  );
+};
+
+const onLanguageChange = (event) => {
+  const input = event.target.closest("input[name='lang-filter-value']");
+  if (!input) return;
+
+  const language = input.value;
+  if (input.checked) {
+    if (!langsSelected.includes(language)) langsSelected.push(language);
+  } else {
+    const index = langsSelected.indexOf(language);
+    if (index !== -1) langsSelected.splice(index, 1);
+  }
+
+  saveSelectedLanguages(langsSelected);
+  updateFilterButtonState();
+  processCards();
+};
+
 // Adds language selector to the filters bar
 export const buttonAdder = async () => {
   if (!isSearchResultsPage()) return;
   if (isAddingButton) return;
   if (qr("#searchFilter_lang") !== null) return;
+
+  await stateReady;
+  if (!isSearchResultsPage()) return;
 
   const filtersBar = qr("#JobsSearchFilters") || qr(".search-reusables__filters-bar");
   if (!filtersBar) {
@@ -69,25 +159,8 @@ export const buttonAdder = async () => {
       filterList.appendChild(wrapper);
     }
 
-    const ul = qr("#lang-options-container");
-    if (ul) {
-      lngDetector.getLanguages().forEach((lang, ind) => {
-        const langCode = languages[lang];
-        const langFormatted = lang[0].toUpperCase() + lang.slice(1);
-        const isChecked = langsSelected.includes(langCode) ? "checked" : "";
-        ul.insertAdjacentHTML(
-          "beforeend",
-          `
-        <li style="display: flex; align-items: center; padding: 6px 8px; cursor: pointer;">
-          <input name="lang-filter-value" id="lang-${ind}" type="checkbox" value="${langCode}" ${isChecked} style="margin-right: 8px; cursor: pointer;">
-          <label for="lang-${ind}" style="cursor: pointer; font-size: 14px; color: rgba(0,0,0,0.9); width: 100%;">
-            ${langFormatted}
-          </label>
-        </li>
-        `,
-        );
-      });
-    }
+    renderLanguageOptions();
+    qr("#lang-options-container")?.addEventListener("change", onLanguageChange);
 
     const dropdown = qr("#lang-dropdown-panel");
     const hideSelectorOptions = () => {
@@ -102,7 +175,7 @@ export const buttonAdder = async () => {
     const showBtn = qr("#lang_show");
     if (showBtn) {
       showBtn.addEventListener("click", () => {
-        processAllCards();
+        processCards();
         hideSelectorOptions();
       });
     }
@@ -112,6 +185,7 @@ export const buttonAdder = async () => {
       filterBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         const isVisible = dropdown.style.display === "block";
+        if (!isVisible) renderLanguageOptions();
         dropdown.style.display = isVisible ? "none" : "block";
         filterBtn.setAttribute("aria-expanded", isVisible ? "false" : "true");
       });
@@ -128,53 +202,10 @@ export const buttonAdder = async () => {
     };
     document.addEventListener("click", outsideClickHandler);
 
-    const countEl = qr("#langsCount");
-    const filterBtnEl = qr("#searchFilter_lang");
-    if (langsSelected.length > 0) {
-      if (countEl) {
-        countEl.innerText = langsSelected.length;
-        countEl.style.display = "inline-flex";
-      }
-      if (filterBtnEl) {
-        filterBtnEl.classList.add("artdeco-pill--selected");
-        filterBtnEl.style.borderColor = "#0a66c2";
-        filterBtnEl.style.background = "#eef3f8";
-      }
-      processAllCards();
-    }
-
-    document.querySelectorAll("input[name='lang-filter-value']").forEach((el) => {
-      el.addEventListener("change", (e) => {
-        const lang = e.target.value;
-        if (langsSelected.includes(lang)) {
-          langsSelected.splice(langsSelected.indexOf(lang), 1);
-        } else {
-          langsSelected.push(lang);
-        }
-        localStorage.setItem("linkedin_filter_langs", JSON.stringify(langsSelected));
-        const countEl = qr("#langsCount");
-        const filterBtnEl = qr("#searchFilter_lang");
-        if (langsSelected.length > 0) {
-          if (countEl) {
-            countEl.innerText = langsSelected.length;
-            countEl.style.display = "inline-flex";
-          }
-          if (filterBtnEl) {
-            filterBtnEl.classList.add("artdeco-pill--selected");
-            filterBtnEl.style.borderColor = "#0a66c2";
-            filterBtnEl.style.background = "#eef3f8";
-          }
-        } else {
-          if (countEl) countEl.style.display = "none";
-          if (filterBtnEl) {
-            filterBtnEl.classList.remove("artdeco-pill--selected");
-            filterBtnEl.style.borderColor = "rgba(0,0,0,0.15)";
-            filterBtnEl.style.background = "#fff";
-          }
-        }
-        processAllCards();
-      });
-    });
+    updateFilterButtonState();
+    processCards();
+  } catch (error) {
+    logger.error("Could not add the language filter:", error);
   } finally {
     isAddingButton = false;
   }

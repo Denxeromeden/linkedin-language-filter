@@ -25,6 +25,7 @@
   "packageManager": "npm@11.17.0",
   "scripts": {
     "build": "webpack --mode production",
+    "build:debug": "webpack --mode production --env debug",
     "check": "npm run format:check && npm run lint && npm run test && npm run build",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

@@ -1,7 +1,22 @@
-console.log("[LinkedInFilterBg] Background service started.");
+// Background scripts are not bundled, so this is a local switch. Keep it false
+// in released builds.
+const DEBUG = false;
+
+const debug = (...args) => {
+  if (DEBUG) {
+    // eslint-disable-next-line no-console
+    console.log("[LinkedInFilterBg]", ...args);
+  }
+};
+
+debug("Background service started.");
 
 const LINKEDIN_JOBS_REFERER = "https://www.linkedin.com/jobs/search-results/";
-const VOYAGER_POSTING_DECORATION = "com.linkedin.voyager.deco.jobs.web.shared.WebFullJobPosting-65";
+
+// Fetch a few descriptions at a time so a search page fills in quickly without
+// hammering LinkedIn. Each worker still pauses between jobs.
+const FETCH_CONCURRENCY = 8;
+const FETCH_DELAY_MS = 50;
 
 // Background scripts are loaded unbundled, so this mirrors constants.js.
 const isSearchResultsUrl = (url) => {
@@ -116,112 +131,100 @@ const fetchRscJobDescription = async (jobId, csrfToken) => {
   );
   const text = await response.text();
   if (!response.ok) {
-    console.log(
-      "[LinkedInFilterBg] RSC fetch failed for jobId:",
-      jobId,
-      "status:",
-      response.status,
-      "body:",
-      text.slice(0, 300),
-    );
+    debug("RSC fetch failed for jobId:", jobId, "status:", response.status);
     return null;
   }
   if (text.length < 200) {
-    console.log(
-      "[LinkedInFilterBg] Skipped short/empty RSC description for jobId:",
-      jobId,
-      "length:",
-      text.length,
-    );
-    return null;
+    return { skipped: true, length: text.length };
   }
   return { descriptionText: text };
 };
 
-// Fallback for when the SDUI/RSC endpoint changes or rejects the request.
-// This is the stable Voyager REST projection LinkedIn's own jobs UI uses.
-const fetchVoyagerJobDescription = async (jobId, csrfToken) => {
-  const response = await fetch(
-    `https://www.linkedin.com/voyager/api/jobs/jobPostings/${jobId}?decorationId=${VOYAGER_POSTING_DECORATION}`,
-    {
-      method: "GET",
-      credentials: "include",
-      headers: {
-        Accept: "application/vnd.linkedin.normalized+json+2.1",
-        "csrf-token": csrfToken,
-        "x-li-csrf-token": csrfToken,
-        "x-restli-protocol-version": "2.0.0",
-      },
-    },
-  );
-  const text = await response.text();
-  if (!response.ok) {
-    console.log(
-      "[LinkedInFilterBg] Voyager fallback failed for jobId:",
-      jobId,
-      "status:",
-      response.status,
-      "body:",
-      text.slice(0, 300),
-    );
+const fetchJobDescription = async (jobId, csrfToken) => {
+  try {
+    return await fetchRscJobDescription(jobId, csrfToken);
+  } catch (e) {
+    console.error("RSC fetch failed for job", jobId, e);
     return null;
   }
-  try {
-    const parsed = JSON.parse(text);
-    const description =
-      parsed?.data?.description?.text ||
-      parsed?.included?.find((item) => item?.description?.text)?.description?.text;
-    if (description && description.length >= 50) {
-      return { description };
-    }
-    console.log("[LinkedInFilterBg] Voyager fallback returned no description for jobId:", jobId);
-  } catch (e) {
-    console.error("Failed to parse Voyager description for job", jobId, e);
+};
+
+// Avoid fetching the same posting again when several intercepted responses
+// contain overlapping job IDs.
+const MAX_FETCHED_JOB_IDS = 2000;
+const fetchedJobIds = new Set();
+const inFlightJobIds = new Set();
+
+const rememberFetchedJobId = (jobId) => {
+  fetchedJobIds.add(jobId);
+  if (fetchedJobIds.size > MAX_FETCHED_JOB_IDS) {
+    fetchedJobIds.delete(fetchedJobIds.values().next().value);
   }
-  return null;
 };
 
 const fetchJobDescriptions = async (jobIds, tabId) => {
-  console.log("[LinkedInFilterBg] Fetching job descriptions for jobIds:", jobIds);
-  const csrfToken = await getCsrfToken();
+  if (!Array.isArray(jobIds) || jobIds.length === 0) return;
 
-  for (const jobId of jobIds) {
-    let result = null;
-    try {
-      result = await fetchRscJobDescription(jobId, csrfToken);
-    } catch (e) {
-      console.error("RSC fetch failed for job", jobId, e);
-    }
-    if (!result) {
-      try {
-        result = await fetchVoyagerJobDescription(jobId, csrfToken);
-      } catch (e) {
-        console.error("Voyager fallback failed for job", jobId, e);
+  const pendingJobIds = jobIds.filter(
+    (jobId) => !fetchedJobIds.has(jobId) && !inFlightJobIds.has(jobId),
+  );
+  const duplicates = jobIds.length - pendingJobIds.length;
+  if (pendingJobIds.length === 0) {
+    debug("Skipped duplicate job description batch", { jobs: jobIds.length, duplicates });
+    return;
+  }
+  for (const jobId of pendingJobIds) inFlightJobIds.add(jobId);
+
+  debug("Fetching job descriptions", { jobs: pendingJobIds.length, duplicates });
+  const startedAt = DEBUG ? Date.now() : 0;
+  const stats = { rscOk: 0, rscFail: 0, skipped: 0 };
+  const csrfToken = await getCsrfToken();
+  let nextIndex = 0;
+
+  const worker = async () => {
+    while (nextIndex < pendingJobIds.length) {
+      const jobId = pendingJobIds[nextIndex];
+      nextIndex += 1;
+
+      const result = await fetchJobDescription(jobId, csrfToken);
+      inFlightJobIds.delete(jobId);
+
+      if (!result) {
+        stats.rscFail += 1;
+        debug("No description found for jobId:", jobId);
+      } else if (result.skipped) {
+        stats.skipped += 1;
+        rememberFetchedJobId(jobId);
+        debug("Skipped short RSC description for jobId:", jobId, "length:", result.length);
+      } else {
+        stats.rscOk += 1;
+        rememberFetchedJobId(jobId);
+        debug("Fetched description for jobId:", jobId);
+        sendMessage(
+          {
+            type: "batchJob",
+            jobId: jobId,
+            descriptionText: result.descriptionText,
+          },
+          tabId,
+        );
+      }
+
+      if (nextIndex < pendingJobIds.length) {
+        await new Promise((resolve) => setTimeout(resolve, FETCH_DELAY_MS));
       }
     }
-    if (!result) {
-      console.log("[LinkedInFilterBg] No description found for jobId:", jobId);
-      continue;
-    }
+  };
 
-    console.log(
-      "[LinkedInFilterBg] Fetched description for jobId:",
-      jobId,
-      "source:",
-      result.description ? "voyager" : "rsc",
-    );
-    const message = { type: "batchJob", jobId: jobId };
-    if (result.descriptionText) {
-      message.descriptionText = result.descriptionText;
-    }
-    if (result.description) {
-      message.description = result.description;
-    }
-    sendMessage(message, tabId);
+  const workerCount = Math.min(FETCH_CONCURRENCY, pendingJobIds.length);
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
 
-    // Be gentle when a search response contains many job cards.
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  debug("Finished job description batch", {
+    jobs: pendingJobIds.length,
+    duplicates,
+    ...stats,
+    elapsedMs: DEBUG ? Date.now() - startedAt : 0,
+  });
 };
 
 const searchResultsListener = (requestDetails) => {
@@ -242,7 +245,7 @@ const searchResultsListener = (requestDetails) => {
     filter.disconnect();
 
     const jobIds = extractJobIds(str);
-    console.log("[LinkedInFilterBg] Extracted jobIds from search response:", jobIds);
+    debug("Extracted jobIds from search response:", jobIds);
     if (jobIds.length > 0) {
       sendMessage(
         {

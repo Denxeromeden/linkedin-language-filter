@@ -15,6 +15,7 @@ export default [
       globals: {
         ...globals.browser,
         ...globals.webextensions,
+        __DEBUG__: "readonly",
       },
     },
     rules: {

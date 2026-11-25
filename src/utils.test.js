@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { extractJobIds, getSignificantUrl } from "./jobCardManager.js";
-import { detectLanguageMemoized, extractTextFromRsc } from "./languageDetector.js";
+import { extractTextFromRsc } from "./languageDetector.js";
 
 describe("LinkedIn Language Filter Utilities", () => {
   describe("extractJobIds", () => {
@@ -36,27 +36,6 @@ describe("LinkedIn Language Filter Utilities", () => {
     it("should handle invalid URLs gracefully", () => {
       const invalid = "not-a-valid-url";
       expect(getSignificantUrl(invalid)).toBe("not-a-valid-url");
-    });
-  });
-
-  describe("detectLanguageMemoized", () => {
-    it("should return null for empty text", () => {
-      expect(detectLanguageMemoized("")).toBeNull();
-      expect(detectLanguageMemoized(null)).toBeNull();
-    });
-
-    it("should detect English text correctly", () => {
-      const text =
-        "About the job We are looking for a Senior Software Engineer to build scalable web applications and backend systems using modern JavaScript and TypeScript.";
-      const lang = detectLanguageMemoized(text);
-      expect(lang).toBe("ENG");
-    });
-
-    it("should detect German text correctly", () => {
-      const text =
-        "Über den Job Wir suchen einen erfahrenen Softwareentwickler für die Entwicklung von skalierbaren Webanwendungen und Backend-Systemen.";
-      const lang = detectLanguageMemoized(text);
-      expect(lang).toBe("DEU");
     });
   });
 

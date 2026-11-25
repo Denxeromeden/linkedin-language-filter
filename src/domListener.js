@@ -3,6 +3,7 @@ import {
   CLICK_SUPPRESS_TIMEOUT,
   isSearchResultsUrl,
   isSearchResultsPage,
+  logger,
 } from "./constants.js";
 import {
   getSignificantUrl,
@@ -54,10 +55,14 @@ export const initDomListeners = () => {
         return;
       }
       if (oldSig !== newSig) {
-        cachedJobDescriptions.map((posting) => {
-          processPosting(posting);
+        for (const posting of cachedJobDescriptions.values()) {
+          processPosting(posting).catch((error) => {
+            logger.error("Could not process cached posting:", error);
+          });
+        }
+        processAllCards("route-change").catch((error) => {
+          logger.error("Could not process job cards:", error);
         });
-        processAllCards();
       }
     });
     observer.observe(body, { childList: true, subtree: true });
@@ -81,7 +86,9 @@ export const initDomListeners = () => {
       mutationTimeout = setTimeout(() => {
         if (!isSearchResultsPage()) return;
         if (Date.now() - lastCardClickTime < CLICK_SUPPRESS_TIMEOUT) return;
-        processAllCards();
+        processAllCards("mutation").catch((error) => {
+          logger.error("Could not process job cards:", error);
+        });
       }, DEBOUNCE_TIMEOUT);
     });
 

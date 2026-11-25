@@ -1,6 +1,6 @@
 import { buttonAdder } from "./uiInjector.js";
 import { initDomListeners } from "./domListener.js";
-import { isSearchResultsPage } from "./constants.js";
+import { isSearchResultsPage, logger } from "./constants.js";
 import {
   processDefault,
   processPrefetch,
@@ -31,7 +31,7 @@ browser.runtime.onMessage.addListener((data) => {
       const jobIds = extractJobIds(JSON.stringify(d.obj));
       if (jobIds.length > 0) {
         pushSearchJobIds(jobIds);
-        processAllCards();
+        processAllCards("graphqlSearch");
       }
     },
   };
@@ -39,6 +39,8 @@ browser.runtime.onMessage.addListener((data) => {
     buttonAdder();
   }
   if (processors[data.type]) {
-    processors[data.type](data);
+    Promise.resolve(processors[data.type](data)).catch((error) => {
+      logger.error("Could not process message:", error);
+    });
   }
 });

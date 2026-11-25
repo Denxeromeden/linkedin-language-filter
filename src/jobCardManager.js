@@ -1,22 +1,45 @@
-import { logger, MAX_MEMO_SIZE, isSearchResultsPage } from "./constants.js";
-import { memoSet, detectLanguageMemoized, extractTextFromRsc } from "./languageDetector.js";
+import { DEBUG, logger, MAX_MEMO_SIZE, isSearchResultsPage } from "./constants.js";
+import { memoSet, detectLanguage, detectionStats, extractTextFromRsc } from "./languageDetector.js";
+import {
+  getCachedLanguage,
+  getCachedLanguageCodes,
+  loadState,
+  setCachedLanguage,
+} from "./storage.js";
 
 export const jobCardMap = new Map();
-export const cachedJobDescriptions = [];
-export const langsSelected = (() => {
-  try {
-    const saved = localStorage.getItem("linkedin_filter_langs");
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // Ignore malformed saved preferences and fall back to no filters.
-  }
-  return [];
-})();
+// jobId -> posting, so a scan can look up a description without walking the list.
+export const cachedJobDescriptions = new Map();
+let resolvedJobIds = new WeakMap();
+export const langsSelected = [];
 export let searchJobIds = [];
 export const requestedJobIds = new Set();
+
+export const setSelectedLanguages = (languages) => {
+  langsSelected.length = 0;
+  langsSelected.push(...languages);
+};
+
+// Loaded once at startup. Processing waits for it so saved filters are applied
+// before the first card is tagged or hidden.
+export const stateReady = loadState()
+  .then(({ selectedLanguages }) => {
+    setSelectedLanguages(selectedLanguages);
+  })
+  .catch((error) => {
+    logger.error("Could not load language state:", error);
+  });
+
+export const getDetectedLanguages = () => {
+  const languages = new Set([...langsSelected, ...getCachedLanguageCodes()]);
+  if (typeof document !== "undefined") {
+    for (const element of document.querySelectorAll("[data-job-lang]")) {
+      const code = element.getAttribute("data-job-lang");
+      if (code) languages.add(code);
+    }
+  }
+  return [...languages].sort();
+};
 
 export const setSearchJobIds = (ids) => {
   searchJobIds = ids;
@@ -129,7 +152,7 @@ export const getJobIdFromCard = (card, searchJobIdsList) => {
 };
 
 export const updatePostingLang = (postingTitle, lang) => {
-  if (!postingTitle) return false;
+  if (!postingTitle || !lang) return false;
 
   const rawText = postingTitle.innerText || postingTitle.textContent || "";
   if (!rawText.trim()) {
@@ -137,14 +160,14 @@ export const updatePostingLang = (postingTitle, lang) => {
   }
 
   let cleanText = rawText.split("\n")[0].trim();
-  cleanText = cleanText.replace(/^[A-Z]{3}\s*·\s*/, "").replace(/\s*\(Verified job\)$/, "");
+  cleanText = cleanText.replace(/^[A-Z]{2,3}\s*·\s*/, "").replace(/\s*\(Verified job\)$/, "");
   if (!cleanText) return false;
 
   if (postingTitle.getAttribute("data-lang-tagged") === lang) {
     return true;
   }
 
-  const expectedPrefix = lang + " · ";
+  const expectedPrefix = `${lang.toUpperCase()} · `;
   const existingTag = postingTitle.querySelector(".linkedin-lang-tag");
   if (existingTag) {
     existingTag.textContent = expectedPrefix;
@@ -178,13 +201,69 @@ const findCardTitleElement = (card) => {
     const text = getElementText(el);
     if (!text || text.length > 150) continue;
     if (/Applied|Saved|Viewed|reposted/i.test(text)) continue;
-    if (CARD_METADATA_PATTERN.test(text.replace(/^[A-Z]{3}\s*·\s*/, ""))) continue;
+    if (CARD_METADATA_PATTERN.test(text.replace(/^[A-Z]{2,3}\s*·\s*/, ""))) continue;
     if (text.length > bestLength) {
       best = el;
       bestLength = text.length;
     }
   }
   return best;
+};
+
+const updateCardVisibility = (card, lang) => {
+  const shouldHide = Boolean(lang) && langsSelected.length > 0 && !langsSelected.includes(lang);
+  if (shouldHide) {
+    card.style.setProperty("display", "none", "important");
+    card.setAttribute("data-linkedin-filter-hidden", "true");
+  } else if (card.hasAttribute("data-linkedin-filter-hidden")) {
+    card.style.setProperty("display", "", "");
+    card.removeAttribute("data-linkedin-filter-hidden");
+  }
+};
+
+const applyLanguageToCard = (card, lang) => {
+  card.setAttribute("data-job-lang", lang);
+  const titleEl = findCardTitleElement(card);
+  if (titleEl) {
+    titleEl.setAttribute("data-job-lang", lang);
+    updatePostingLang(titleEl, lang);
+  }
+  updateCardVisibility(card, lang);
+};
+
+const requestJobDescription = (jobId) => {
+  if (requestedJobIds.has(jobId)) return;
+  requestedJobIds.add(jobId);
+  try {
+    const request = browser.runtime.sendMessage({ type: "fetchJobDescription", jobId });
+    if (request?.catch) {
+      request.catch(() => requestedJobIds.delete(jobId));
+    }
+  } catch {
+    requestedJobIds.delete(jobId);
+  }
+};
+
+const getCardJobIdSignature = (card) =>
+  card.getAttribute("data-occludable-job-id") ||
+  card.getAttribute("data-job-id") ||
+  card.getAttribute("data-entity-urn") ||
+  "";
+
+const resolveJobId = (card, fallbackJobId) => {
+  const signature = getCardJobIdSignature(card);
+  const cached = resolvedJobIds.get(card);
+  if (cached && cached.signature === signature) return cached.jobId;
+
+  const extractedJobId = getJobIdFromCard(card, searchJobIds);
+  const jobId = extractedJobId || fallbackJobId || null;
+  if (extractedJobId) {
+    resolvedJobIds.set(card, { signature, jobId: extractedJobId });
+  }
+  if (jobId && !searchJobIds.includes(jobId)) {
+    searchJobIds.push(jobId);
+  }
+  return jobId;
 };
 
 export const clearCardEffects = () => {
@@ -204,7 +283,8 @@ export const clearCardEffects = () => {
   });
 
   jobCardMap.clear();
-  cachedJobDescriptions.length = 0;
+  cachedJobDescriptions.clear();
+  resolvedJobIds = new WeakMap();
   searchJobIds = [];
   requestedJobIds.clear();
 };
@@ -297,46 +377,48 @@ export const findJobCard = (postingId) => {
   return card;
 };
 
-export const applyPostingToDOM = (posting) => {
+export const applyPostingToDOM = async (posting) => {
   if (!isSearchResultsPage()) return false;
-  const lang = detectLanguageMemoized(posting.description);
+  await stateReady;
+
+  const postingId = posting.entityUrn?.split(":")[3];
+  if (!postingId) return false;
+  const lang = await detectLanguage(posting.description);
   if (!lang) {
     return false;
   }
-  const postingId = posting.entityUrn.split(":")[3];
+  setCachedLanguage(postingId, lang);
 
   const jobLi = findJobCard(postingId);
   if (!jobLi) {
     return false;
   }
 
-  jobLi.setAttribute("data-job-lang", lang);
-  const titleEl = findCardTitleElement(jobLi);
-  if (titleEl) {
-    titleEl.setAttribute("data-job-lang", lang);
-    updatePostingLang(titleEl, lang);
-  }
-
-  if (lang !== null && langsSelected.length !== 0 && !langsSelected.includes(lang)) {
-    jobLi.style.setProperty("display", "none", "important");
-    jobLi.setAttribute("data-linkedin-filter-hidden", "true");
-  } else if (jobLi.hasAttribute("data-linkedin-filter-hidden")) {
-    jobLi.style.setProperty("display", "", "");
-    jobLi.removeAttribute("data-linkedin-filter-hidden");
-  }
+  applyLanguageToCard(jobLi, lang);
   return true;
 };
 
-export const processPosting = (posting) => {
+export const processPosting = async (posting) => {
   if (!isSearchResultsPage()) return;
-  if (!cachedJobDescriptions.some((p) => p.entityUrn === posting.entityUrn)) {
-    cachedJobDescriptions.push(posting);
+  const postingId = posting.entityUrn?.split(":")[3];
+  if (postingId) {
+    cachedJobDescriptions.set(postingId, posting);
   }
-  applyPostingToDOM(posting);
+  await applyPostingToDOM(posting);
 };
 
-export const processAllCards = () => {
+let processAllCardsCount = 0;
+const reasonCounts = Object.create(null);
+let activeScan = null;
+let pendingReason = null;
+let coalescedScans = 0;
+
+const runProcessAllCards = async (reason) => {
   if (!isSearchResultsPage()) return;
+  const scanId = ++processAllCardsCount;
+  const startedAt = DEBUG ? performance.now() : 0;
+  await stateReady;
+
   const resultsContainer =
     document.querySelector(
       ".scaffold-layout__list, .jobs-search-results-list, ul.jobs-search-results__list",
@@ -357,96 +439,118 @@ export const processAllCards = () => {
     },
   );
 
-  titleEls.forEach((titleEl, index) => {
+  const seenCards = new Set();
+  let cardIndex = 0;
+
+  for (const titleEl of titleEls) {
     const displayCard =
       titleEl.closest(
         'li[data-occludable-job-id], li.jobs-search-results__list-item, [componentkey*="job-card"], div[class*="job-card-container"], div[class*="job-card-list"], article, .scaffold-layout__list-item',
       ) || titleEl.parentElement;
-    if (!displayCard) return;
+    if (!displayCard) continue;
     if (
       displayCard.closest(
         'header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]',
       )
     ) {
-      return;
+      continue;
     }
+    // The selector matches several title elements inside the same card. Process
+    // each card once per scan instead of repeating the work for every match.
+    if (seenCards.has(displayCard)) continue;
+    seenCards.add(displayCard);
+
+    const index = cardIndex;
+    cardIndex += 1;
 
     let lang = displayCard.getAttribute("data-job-lang") || titleEl.getAttribute("data-job-lang");
-    let jobId =
-      getJobIdFromCard(displayCard, searchJobIds) || getJobIdFromCard(titleEl, searchJobIds);
-    if (!jobId && searchJobIds[index]) {
-      jobId = searchJobIds[index];
-    }
-    if (!jobId) {
-      jobId = extractJobIdAnywhere(displayCard) || extractJobIdAnywhere(titleEl);
-    }
-    if (jobId && !searchJobIds.includes(jobId)) {
-      searchJobIds.push(jobId);
+    if (lang) {
+      applyLanguageToCard(displayCard, lang);
+      continue;
     }
 
-    if (!lang && jobId) {
-      const posting = cachedJobDescriptions.find(
-        (p) => p.entityUrn === `urn:li:fsd_jobPosting:${jobId}`,
-      );
+    const jobId = resolveJobId(displayCard, searchJobIds[index]);
+    if (!jobId) {
+      updateCardVisibility(displayCard, null);
+      continue;
+    }
+
+    lang = getCachedLanguage(jobId);
+
+    if (!lang) {
+      const posting = cachedJobDescriptions.get(jobId);
       if (posting) {
-        lang = detectLanguageMemoized(posting.description);
+        lang = await detectLanguage(posting.description);
         if (lang) {
-          displayCard.setAttribute("data-job-lang", lang);
-          titleEl.setAttribute("data-job-lang", lang);
+          setCachedLanguage(jobId, lang);
         }
       } else {
-        if (!requestedJobIds.has(jobId)) {
-          requestedJobIds.add(jobId);
-          try {
-            browser.runtime
-              .sendMessage({ type: "fetchJobDescription", jobId: jobId })
-              .catch(() => {});
-          } catch {
-            // Ignore messaging failures; the next render pass will retry.
-          }
-        }
+        requestJobDescription(jobId);
       }
-    }
-
-    if (lang !== null && langsSelected.length !== 0 && !langsSelected.includes(lang)) {
-      if (!displayCard.hasAttribute("data-linkedin-filter-hidden")) {
-        displayCard.style.setProperty("display", "none", "important");
-        displayCard.setAttribute("data-linkedin-filter-hidden", "true");
-      }
-    } else if (displayCard.hasAttribute("data-linkedin-filter-hidden")) {
-      displayCard.style.setProperty("display", "", "");
-      displayCard.removeAttribute("data-linkedin-filter-hidden");
     }
 
     if (lang) {
-      const cardTitleEl = findCardTitleElement(displayCard);
-      if (cardTitleEl) {
-        cardTitleEl.setAttribute("data-job-lang", lang);
-        updatePostingLang(cardTitleEl, lang);
-      }
+      applyLanguageToCard(displayCard, lang);
+    } else {
+      updateCardVisibility(displayCard, null);
     }
-  });
+  }
+
+  if (DEBUG) {
+    reasonCounts[reason] = (reasonCounts[reason] ?? 0) + 1;
+    logger.log("[perf] processAllCards", {
+      reason,
+      scanId,
+      cards: seenCards.size,
+      titleEls: titleEls.length,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      searchJobIds: searchJobIds.length,
+      cachedDescriptions: cachedJobDescriptions.size,
+      detectionCalls: detectionStats.calls,
+      detectionCacheHits: detectionStats.cacheHits,
+      coalescedScans,
+      reasonCounts: { ...reasonCounts },
+    });
+  }
 };
 
-export const processBatchJob = (data) => {
+// Only one scan runs at a time. Calls made while a scan is in flight are folded
+// into a single trailing scan instead of stacking up.
+export const processAllCards = (reason = "unknown") => {
+  if (activeScan) {
+    if (DEBUG) coalescedScans += 1;
+    pendingReason = reason;
+    return activeScan;
+  }
+
+  activeScan = runProcessAllCards(reason)
+    .catch((error) => {
+      logger.error("Could not process job cards:", error);
+    })
+    .finally(() => {
+      activeScan = null;
+      if (pendingReason) {
+        const nextReason = pendingReason;
+        pendingReason = null;
+        processAllCards(nextReason);
+      }
+    });
+
+  return activeScan;
+};
+
+export const processBatchJob = async (data) => {
   if (!isSearchResultsPage()) return;
   logger.log(
     "Received batchJob for jobId:",
     data.jobId,
-    "source:",
-    data.description ? "voyager" : "rsc",
     "raw length:",
     data.description?.length ?? data.descriptionText?.length,
   );
-  // The Voyager fallback returns plain text; the RSC endpoint returns a
-  // React Server Components stream that has to be flattened first.
+  // The RSC endpoint returns a React Server Components stream that has to be
+  // flattened first. Plain-text descriptions are accepted too.
   const descriptionText = data.description || extractTextFromRsc(data.descriptionText || "");
-  logger.log(
-    "Extracted description text length:",
-    descriptionText.length,
-    "preview:",
-    descriptionText.substring(0, 100),
-  );
+  logger.log("Extracted description text length:", descriptionText.length);
   if (descriptionText.length < 50) {
     logger.log("Skipping empty or invalid description for jobId:", data.jobId);
     return;
@@ -455,33 +559,34 @@ export const processBatchJob = (data) => {
     entityUrn: `urn:li:fsd_jobPosting:${data.jobId}`,
     description: descriptionText,
   };
-  if (!cachedJobDescriptions.some((p) => p.entityUrn === posting.entityUrn)) {
-    cachedJobDescriptions.push(posting);
-  }
-  processAllCards();
+  // Apply only the job that just arrived. Rescanning every card here made the
+  // cost grow with the number of fetched descriptions on the page.
+  await processPosting(posting);
 };
 
-export const processPrefetch = (data) => {
+export const processPrefetch = async (data) => {
   if (!isSearchResultsPage()) return;
   const postings = data.obj.included.filter(
     (obj) => obj.$type === "com.linkedin.voyager.dash.jobs.JobPosting",
   );
-  postings.forEach((pst) => {
-    pst.description = pst.description.text;
-    processPosting(pst);
-  });
+  await Promise.all(
+    postings.map((pst) => {
+      pst.description = pst.description.text;
+      return processPosting(pst);
+    }),
+  );
 };
 
-export const processDefault = (data) => {
+export const processDefault = async (data) => {
   if (!isSearchResultsPage()) return;
   const posting = data.obj.included[0];
   posting.description = posting.descriptionText.text;
-  processPosting(posting);
+  await processPosting(posting);
 };
 
-export const processSearchJobIds = (data) => {
+export const processSearchJobIds = async (data) => {
   if (!isSearchResultsPage()) return;
   searchJobIds = data.jobIds;
   logger.log("Received searchJobIds:", searchJobIds.length);
-  processAllCards();
+  await processAllCards("searchJobIds");
 };
