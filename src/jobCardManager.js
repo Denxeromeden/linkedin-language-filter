@@ -15,6 +15,8 @@ export const langsSelected = [];
 export let searchJobIds = [];
 export const requestedJobIds = new Set();
 
+const CARD_COMPONENT_PREFIX = "job-card-component-ref-";
+
 export const setSelectedLanguages = (languages) => {
   langsSelected.length = 0;
   langsSelected.push(...languages);
@@ -88,7 +90,24 @@ export const extractJobIds = (text) => {
   return [...new Set(ids)];
 };
 
+const getJobIdFromComponentKey = (el) => {
+  const componentKey = el?.getAttribute?.("componentkey");
+  if (!componentKey?.startsWith(CARD_COMPONENT_PREFIX)) return null;
+  const jobId = componentKey.slice(CARD_COMPONENT_PREFIX.length);
+  return /^\d{8,12}$/.test(jobId) ? jobId : null;
+};
+
+const getJobIdFromComponentKeyNearby = (el) => {
+  const directJobId = getJobIdFromComponentKey(el);
+  if (directJobId) return directJobId;
+  const componentCard = el?.closest?.(`[componentkey^="${CARD_COMPONENT_PREFIX}"]`);
+  return getJobIdFromComponentKey(componentCard);
+};
+
 export const extractJobIdAnywhere = (card) => {
+  const componentJobId = getJobIdFromComponentKeyNearby(card);
+  if (componentJobId) return componentJobId;
+
   const occId = card.getAttribute("data-occludable-job-id") || card.getAttribute("data-job-id");
   if (occId && /^\d{8,12}$/.test(occId)) return occId;
 
@@ -121,6 +140,9 @@ export const extractJobIdAnywhere = (card) => {
 };
 
 export const getJobIdFromCard = (card, searchJobIdsList) => {
+  const componentJobId = getJobIdFromComponentKeyNearby(card);
+  if (componentJobId) return componentJobId;
+
   const occId = card.getAttribute("data-occludable-job-id") || card.getAttribute("data-job-id");
   if (occId && searchJobIdsList.includes(occId)) return occId;
 
@@ -245,23 +267,23 @@ const requestJobDescription = (jobId) => {
 };
 
 const getCardJobIdSignature = (card) =>
+  getJobIdFromComponentKeyNearby(card) ||
   card.getAttribute("data-occludable-job-id") ||
   card.getAttribute("data-job-id") ||
   card.getAttribute("data-entity-urn") ||
   "";
 
-const resolveJobId = (card, fallbackJobId) => {
+const resolveJobId = (card) => {
   const signature = getCardJobIdSignature(card);
   const cached = resolvedJobIds.get(card);
   if (cached && cached.signature === signature) return cached.jobId;
 
-  const extractedJobId = getJobIdFromCard(card, searchJobIds);
-  const jobId = extractedJobId || fallbackJobId || null;
-  if (extractedJobId) {
-    resolvedJobIds.set(card, { signature, jobId: extractedJobId });
-  }
-  if (jobId && !searchJobIds.includes(jobId)) {
-    searchJobIds.push(jobId);
+  const jobId = getJobIdFromCard(card, searchJobIds);
+  if (jobId) {
+    resolvedJobIds.set(card, { signature, jobId });
+    if (!searchJobIds.includes(jobId)) {
+      searchJobIds.push(jobId);
+    }
   }
   return jobId;
 };
@@ -312,7 +334,14 @@ export const findJobCard = (postingId) => {
   let el =
     resultsContainer.querySelector(`[data-linkedin-filter-id="${postingId}"]`) ||
     resultsContainer.querySelector(`li[data-occludable-job-id="${postingId}"]`) ||
-    resultsContainer.querySelector(`[data-job-id="${postingId}"]`) ||
+    resultsContainer.querySelector(`[data-job-id="${postingId}"]`);
+
+  if (!el && /^\d{8,12}$/.test(postingId)) {
+    el = resultsContainer.querySelector(`[componentkey="${CARD_COMPONENT_PREFIX}${postingId}"]`);
+  }
+
+  el =
+    el ||
     resultsContainer.querySelector(`div[data-entity-urn*="${postingId}"]`) ||
     resultsContainer.querySelector(`a[href*="${postingId}"]`);
 
@@ -337,34 +366,6 @@ export const findJobCard = (postingId) => {
       )
     ) {
       card = null;
-    }
-  }
-
-  if (
-    (!card || card === document.body || card === document.documentElement || card.id === "root") &&
-    searchJobIds.length > 0
-  ) {
-    const idx = searchJobIds.indexOf(postingId);
-    if (idx !== -1) {
-      const candidates = Array.from(
-        resultsContainer.querySelectorAll(
-          'li[data-occludable-job-id], li.jobs-search-results__list-item, .job-card-container, article, .scaffold-layout__list-item, div[class*="job-card-container"]',
-        ),
-      ).filter((node) => {
-        if (node.id === "root" || node === document.body || node === document.documentElement)
-          return false;
-        if (
-          node.closest(
-            'header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]',
-          )
-        ) {
-          return false;
-        }
-        return true;
-      });
-      if (candidates[idx]) {
-        card = candidates[idx];
-      }
     }
   }
 
@@ -440,7 +441,6 @@ const runProcessAllCards = async (reason) => {
   );
 
   const seenCards = new Set();
-  let cardIndex = 0;
 
   for (const titleEl of titleEls) {
     const displayCard =
@@ -460,16 +460,13 @@ const runProcessAllCards = async (reason) => {
     if (seenCards.has(displayCard)) continue;
     seenCards.add(displayCard);
 
-    const index = cardIndex;
-    cardIndex += 1;
-
     let lang = displayCard.getAttribute("data-job-lang") || titleEl.getAttribute("data-job-lang");
     if (lang) {
       applyLanguageToCard(displayCard, lang);
       continue;
     }
 
-    const jobId = resolveJobId(displayCard, searchJobIds[index]);
+    const jobId = resolveJobId(displayCard);
     if (!jobId) {
       updateCardVisibility(displayCard, null);
       continue;

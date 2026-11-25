@@ -14,6 +14,31 @@ const qr = (selector) => document.querySelector(selector);
 
 let isAddingButton = false;
 let outsideClickHandler = null;
+let pillWatchdog = null;
+
+// Only the global navigation must be rejected. The filter bar's own <nav> is a
+// valid insertion target, so this deliberately does not match a bare `nav`.
+const GLOBAL_NAV_SELECTOR = "header, .global-nav, #global-nav, [componentkey*='primaryNav']";
+
+const getFiltersBar = () => qr("#JobsSearchFilters") || qr(".search-reusables__filters-bar");
+
+const getFilterList = (filtersBar) =>
+  filtersBar.querySelector("div[role='radiogroup']") ||
+  filtersBar.querySelector("ul") ||
+  filtersBar;
+
+const ensurePill = () => {
+  if (!isSearchResultsPage()) return;
+  if (qr("#searchFilter_lang") !== null) return;
+  buttonAdder();
+};
+
+// LinkedIn replaces the filter bar on re-render, which removes the injected
+// pill. Re-add it if it disappears.
+const startPillWatchdog = () => {
+  if (pillWatchdog) return;
+  pillWatchdog = setInterval(ensurePill, 1000);
+};
 
 const processCards = () => {
   processAllCards("ui").catch((error) => {
@@ -105,26 +130,15 @@ export const buttonAdder = async () => {
   await stateReady;
   if (!isSearchResultsPage()) return;
 
-  const filtersBar = qr("#JobsSearchFilters") || qr(".search-reusables__filters-bar");
+  const filtersBar = getFiltersBar();
   if (!filtersBar) {
     setTimeout(buttonAdder, 500);
     return;
   }
 
-  if (filtersBar.closest("header, .global-nav, #global-nav, nav[class*='global-nav']")) {
-    return;
-  }
-
-  const filterList =
-    filtersBar.querySelector("div[role='radiogroup']") ||
-    filtersBar.querySelector("nav") ||
-    filtersBar;
-  if (!filterList) {
+  const filterList = getFilterList(filtersBar);
+  if (filtersBar.closest(GLOBAL_NAV_SELECTOR) || filterList.closest(GLOBAL_NAV_SELECTOR)) {
     setTimeout(buttonAdder, 500);
-    return;
-  }
-
-  if (filterList.closest("header, .global-nav, #global-nav, nav[class*='global-nav']")) {
     return;
   }
 
@@ -203,6 +217,7 @@ export const buttonAdder = async () => {
     document.addEventListener("click", outsideClickHandler);
 
     updateFilterButtonState();
+    startPillWatchdog();
     processCards();
   } catch (error) {
     logger.error("Could not add the language filter:", error);
@@ -215,6 +230,10 @@ export const teardownPageEffects = () => {
   if (outsideClickHandler) {
     document.removeEventListener("click", outsideClickHandler);
     outsideClickHandler = null;
+  }
+  if (pillWatchdog) {
+    clearInterval(pillWatchdog);
+    pillWatchdog = null;
   }
   qr("#linkedin-lang-filter-root")?.remove();
   qr("#searchFilter_lang")?.remove();
