@@ -1,6 +1,7 @@
 import { buttonAdder } from "./uiInjector.js";
 import { initDomListeners } from "./domListener.js";
 import { isSearchResultsPage, logger } from "./constants.js";
+import { FILTER_PILL_SELECTOR } from "./selectors.js";
 import {
   processDefault,
   processPrefetch,
@@ -15,7 +16,7 @@ const qr = (selector) => document.querySelector(selector);
 
 initDomListeners();
 
-if (isSearchResultsPage() && qr("#searchFilter_lang") === null) {
+if (isSearchResultsPage() && qr(FILTER_PILL_SELECTOR) === null) {
   buttonAdder();
 }
 
@@ -35,7 +36,7 @@ browser.runtime.onMessage.addListener((data) => {
       }
     },
   };
-  if (qr("#searchFilter_lang") === null) {
+  if (qr(FILTER_PILL_SELECTOR) === null) {
     buttonAdder();
   }
   if (processors[data.type]) {

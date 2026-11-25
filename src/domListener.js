@@ -11,6 +11,7 @@ import {
   processPosting,
   processAllCards,
 } from "./jobCardManager.js";
+import { JOB_CARD_SELECTOR, RESULTS_CONTAINER_SELECTOR } from "./selectors.js";
 import { buttonAdder, teardownPageEffects } from "./uiInjector.js";
 
 let lastCardClickTime = 0;
@@ -22,9 +23,7 @@ export const initDomListeners = () => {
     "click",
     (e) => {
       if (!isSearchResultsPage()) return;
-      const card = e.target.closest(
-        'li[data-occludable-job-id], li.jobs-search-results__list-item, div[class*="job-card"], .scaffold-layout__list-item',
-      );
+      const card = e.target.closest(JOB_CARD_SELECTOR);
       if (card) {
         lastCardClickTime = Date.now();
       }
@@ -69,10 +68,7 @@ export const initDomListeners = () => {
   }
 
   let mutationTimeout = null;
-  const target =
-    document.querySelector(".scaffold-layout__list") ||
-    document.querySelector(".jobs-search-results-list") ||
-    document.body;
+  const target = document.querySelector(RESULTS_CONTAINER_SELECTOR) || document.body;
 
   if (target) {
     const domObserver = new MutationObserver((mutations) => {

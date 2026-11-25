@@ -1,6 +1,23 @@
 import { DEBUG, logger, MAX_MEMO_SIZE, isSearchResultsPage } from "./constants.js";
 import { memoSet, detectLanguage, detectionStats, extractTextFromRsc } from "./languageDetector.js";
 import {
+  CARD_COMPONENT_PREFIX,
+  CARD_ID_MARKER,
+  CARD_METADATA_PATTERN,
+  CARD_TITLE_SELECTOR,
+  COMPONENT_KEY_ATTRIBUTE,
+  ENTITY_URN_ATTRIBUTE,
+  EXCLUDED_REGION_SELECTOR,
+  HIDDEN_MARKER,
+  JOB_CARD_SELECTOR,
+  JOB_ID_ATTRIBUTE,
+  LANG_MARKER,
+  LANG_TAG_CLASS,
+  OCCLUDABLE_JOB_ID_ATTRIBUTE,
+  RESULTS_CONTAINER_SELECTOR,
+  TAGGED_MARKER,
+} from "./selectors.js";
+import {
   getCachedLanguage,
   getCachedLanguageCodes,
   loadState,
@@ -14,8 +31,6 @@ let resolvedJobIds = new WeakMap();
 export const langsSelected = [];
 export let searchJobIds = [];
 export const requestedJobIds = new Set();
-
-const CARD_COMPONENT_PREFIX = "job-card-component-ref-";
 
 export const setSelectedLanguages = (languages) => {
   langsSelected.length = 0;
@@ -35,8 +50,8 @@ export const stateReady = loadState()
 export const getDetectedLanguages = () => {
   const languages = new Set([...langsSelected, ...getCachedLanguageCodes()]);
   if (typeof document !== "undefined") {
-    for (const element of document.querySelectorAll("[data-job-lang]")) {
-      const code = element.getAttribute("data-job-lang");
+    for (const element of document.querySelectorAll(`[${LANG_MARKER}]`)) {
+      const code = element.getAttribute(LANG_MARKER);
       if (code) languages.add(code);
     }
   }
@@ -91,7 +106,7 @@ export const extractJobIds = (text) => {
 };
 
 const getJobIdFromComponentKey = (el) => {
-  const componentKey = el?.getAttribute?.("componentkey");
+  const componentKey = el?.getAttribute?.(COMPONENT_KEY_ATTRIBUTE);
   if (!componentKey?.startsWith(CARD_COMPONENT_PREFIX)) return null;
   const jobId = componentKey.slice(CARD_COMPONENT_PREFIX.length);
   return /^\d{8,12}$/.test(jobId) ? jobId : null;
@@ -100,7 +115,7 @@ const getJobIdFromComponentKey = (el) => {
 const getJobIdFromComponentKeyNearby = (el) => {
   const directJobId = getJobIdFromComponentKey(el);
   if (directJobId) return directJobId;
-  const componentCard = el?.closest?.(`[componentkey^="${CARD_COMPONENT_PREFIX}"]`);
+  const componentCard = el?.closest?.(`[${COMPONENT_KEY_ATTRIBUTE}^="${CARD_COMPONENT_PREFIX}"]`);
   return getJobIdFromComponentKey(componentCard);
 };
 
@@ -108,10 +123,11 @@ export const extractJobIdAnywhere = (card) => {
   const componentJobId = getJobIdFromComponentKeyNearby(card);
   if (componentJobId) return componentJobId;
 
-  const occId = card.getAttribute("data-occludable-job-id") || card.getAttribute("data-job-id");
+  const occId =
+    card.getAttribute(OCCLUDABLE_JOB_ID_ATTRIBUTE) || card.getAttribute(JOB_ID_ATTRIBUTE);
   if (occId && /^\d{8,12}$/.test(occId)) return occId;
 
-  const urn = card.getAttribute("data-entity-urn") || "";
+  const urn = card.getAttribute(ENTITY_URN_ATTRIBUTE) || "";
   const urnMatch = urn.match(/(\d{8,12})/);
   if (urnMatch) return urnMatch[1];
 
@@ -143,10 +159,11 @@ export const getJobIdFromCard = (card, searchJobIdsList) => {
   const componentJobId = getJobIdFromComponentKeyNearby(card);
   if (componentJobId) return componentJobId;
 
-  const occId = card.getAttribute("data-occludable-job-id") || card.getAttribute("data-job-id");
+  const occId =
+    card.getAttribute(OCCLUDABLE_JOB_ID_ATTRIBUTE) || card.getAttribute(JOB_ID_ATTRIBUTE);
   if (occId && searchJobIdsList.includes(occId)) return occId;
 
-  const urn = card.getAttribute("data-entity-urn") || "";
+  const urn = card.getAttribute(ENTITY_URN_ATTRIBUTE) || "";
   for (const id of searchJobIdsList) {
     if (urn.includes(id)) return id;
   }
@@ -185,32 +202,26 @@ export const updatePostingLang = (postingTitle, lang) => {
   cleanText = cleanText.replace(/^[A-Z]{2,3}\s*·\s*/, "").replace(/\s*\(Verified job\)$/, "");
   if (!cleanText) return false;
 
-  if (postingTitle.getAttribute("data-lang-tagged") === lang) {
+  if (postingTitle.getAttribute(TAGGED_MARKER) === lang) {
     return true;
   }
 
   const expectedPrefix = `${lang.toUpperCase()} · `;
-  const existingTag = postingTitle.querySelector(".linkedin-lang-tag");
+  const existingTag = postingTitle.querySelector(`.${LANG_TAG_CLASS}`);
   if (existingTag) {
     existingTag.textContent = expectedPrefix;
   } else {
     const tagSpan = document.createElement("span");
-    tagSpan.className = "linkedin-lang-tag";
+    tagSpan.className = LANG_TAG_CLASS;
     tagSpan.style.fontWeight = "bold";
     tagSpan.style.color = "#0a66c2";
     tagSpan.textContent = expectedPrefix;
     postingTitle.insertBefore(tagSpan, postingTitle.firstChild);
   }
 
-  postingTitle.setAttribute("data-lang-tagged", lang);
+  postingTitle.setAttribute(TAGGED_MARKER, lang);
   return true;
 };
-
-const CARD_TITLE_SELECTOR =
-  "span._4da622bc, span[aria-hidden='true'], .job-card-list__title, a.job-card-container__link";
-
-const CARD_METADATA_PATTERN =
-  /^(?:posted\s+)?(?:just now|(?:\d+|an?)\s+(?:minute|hour|day|week|month|year)s?\s+ago)\b/i;
 
 const getElementText = (el) => (el.innerText || el.textContent || "").trim();
 
@@ -236,18 +247,18 @@ const updateCardVisibility = (card, lang) => {
   const shouldHide = Boolean(lang) && langsSelected.length > 0 && !langsSelected.includes(lang);
   if (shouldHide) {
     card.style.setProperty("display", "none", "important");
-    card.setAttribute("data-linkedin-filter-hidden", "true");
-  } else if (card.hasAttribute("data-linkedin-filter-hidden")) {
+    card.setAttribute(HIDDEN_MARKER, "true");
+  } else if (card.hasAttribute(HIDDEN_MARKER)) {
     card.style.setProperty("display", "", "");
-    card.removeAttribute("data-linkedin-filter-hidden");
+    card.removeAttribute(HIDDEN_MARKER);
   }
 };
 
 const applyLanguageToCard = (card, lang) => {
-  card.setAttribute("data-job-lang", lang);
+  card.setAttribute(LANG_MARKER, lang);
   const titleEl = findCardTitleElement(card);
   if (titleEl) {
-    titleEl.setAttribute("data-job-lang", lang);
+    titleEl.setAttribute(LANG_MARKER, lang);
     updatePostingLang(titleEl, lang);
   }
   updateCardVisibility(card, lang);
@@ -268,9 +279,9 @@ const requestJobDescription = (jobId) => {
 
 const getCardJobIdSignature = (card) =>
   getJobIdFromComponentKeyNearby(card) ||
-  card.getAttribute("data-occludable-job-id") ||
-  card.getAttribute("data-job-id") ||
-  card.getAttribute("data-entity-urn") ||
+  card.getAttribute(OCCLUDABLE_JOB_ID_ATTRIBUTE) ||
+  card.getAttribute(JOB_ID_ATTRIBUTE) ||
+  card.getAttribute(ENTITY_URN_ATTRIBUTE) ||
   "";
 
 const resolveJobId = (card) => {
@@ -289,19 +300,19 @@ const resolveJobId = (card) => {
 };
 
 export const clearCardEffects = () => {
-  document.querySelectorAll(".linkedin-lang-tag").forEach((tag) => tag.remove());
-  document.querySelectorAll("[data-lang-tagged]").forEach((el) => {
-    el.removeAttribute("data-lang-tagged");
+  document.querySelectorAll(`.${LANG_TAG_CLASS}`).forEach((tag) => tag.remove());
+  document.querySelectorAll(`[${TAGGED_MARKER}]`).forEach((el) => {
+    el.removeAttribute(TAGGED_MARKER);
   });
-  document.querySelectorAll("[data-job-lang]").forEach((el) => {
-    el.removeAttribute("data-job-lang");
+  document.querySelectorAll(`[${LANG_MARKER}]`).forEach((el) => {
+    el.removeAttribute(LANG_MARKER);
   });
-  document.querySelectorAll("[data-linkedin-filter-id]").forEach((el) => {
-    el.removeAttribute("data-linkedin-filter-id");
+  document.querySelectorAll(`[${CARD_ID_MARKER}]`).forEach((el) => {
+    el.removeAttribute(CARD_ID_MARKER);
   });
-  document.querySelectorAll("[data-linkedin-filter-hidden]").forEach((el) => {
+  document.querySelectorAll(`[${HIDDEN_MARKER}]`).forEach((el) => {
     el.style.setProperty("display", "", "");
-    el.removeAttribute("data-linkedin-filter-hidden");
+    el.removeAttribute(HIDDEN_MARKER);
   });
 
   jobCardMap.clear();
@@ -314,57 +325,38 @@ export const clearCardEffects = () => {
 export const findJobCard = (postingId) => {
   if (jobCardMap.has(postingId)) {
     const cached = jobCardMap.get(postingId);
-    if (
-      cached &&
-      document.body.contains(cached) &&
-      !cached.closest(
-        'header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]',
-      )
-    ) {
+    if (cached && document.body.contains(cached) && !cached.closest(EXCLUDED_REGION_SELECTOR)) {
       return cached;
     }
     jobCardMap.delete(postingId);
   }
 
-  const resultsContainer =
-    document.querySelector(
-      ".scaffold-layout__list, .jobs-search-results-list, ul.jobs-search-results__list",
-    ) || document.body;
+  const resultsContainer = document.querySelector(RESULTS_CONTAINER_SELECTOR) || document.body;
 
   let el =
-    resultsContainer.querySelector(`[data-linkedin-filter-id="${postingId}"]`) ||
-    resultsContainer.querySelector(`li[data-occludable-job-id="${postingId}"]`) ||
-    resultsContainer.querySelector(`[data-job-id="${postingId}"]`);
+    resultsContainer.querySelector(`[${CARD_ID_MARKER}="${postingId}"]`) ||
+    resultsContainer.querySelector(`li[${OCCLUDABLE_JOB_ID_ATTRIBUTE}="${postingId}"]`) ||
+    resultsContainer.querySelector(`[${JOB_ID_ATTRIBUTE}="${postingId}"]`);
 
   if (!el && /^\d{8,12}$/.test(postingId)) {
-    el = resultsContainer.querySelector(`[componentkey="${CARD_COMPONENT_PREFIX}${postingId}"]`);
+    el = resultsContainer.querySelector(
+      `[${COMPONENT_KEY_ATTRIBUTE}="${CARD_COMPONENT_PREFIX}${postingId}"]`,
+    );
   }
 
   el =
     el ||
-    resultsContainer.querySelector(`div[data-entity-urn*="${postingId}"]`) ||
+    resultsContainer.querySelector(`div[${ENTITY_URN_ATTRIBUTE}*="${postingId}"]`) ||
     resultsContainer.querySelector(`a[href*="${postingId}"]`);
 
-  if (
-    el &&
-    el.closest(
-      'header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]',
-    )
-  ) {
+  if (el && el.closest(EXCLUDED_REGION_SELECTOR)) {
     el = null;
   }
 
   let card = null;
   if (el) {
-    card = el.closest(
-      'li[data-occludable-job-id], li.jobs-search-results__list-item, [componentkey*="job-card"], div[class*="job-card-container"], div[class*="job-card-list"], article, .scaffold-layout__list-item',
-    );
-    if (
-      card &&
-      card.closest(
-        'header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]',
-      )
-    ) {
+    card = el.closest(JOB_CARD_SELECTOR);
+    if (card && card.closest(EXCLUDED_REGION_SELECTOR)) {
       card = null;
     }
   }
@@ -373,7 +365,7 @@ export const findJobCard = (postingId) => {
     return null;
   }
 
-  card.setAttribute("data-linkedin-filter-id", postingId);
+  card.setAttribute(CARD_ID_MARKER, postingId);
   memoSet(jobCardMap, postingId, card, MAX_MEMO_SIZE);
   return card;
 };
@@ -420,18 +412,11 @@ const runProcessAllCards = async (reason) => {
   const startedAt = DEBUG ? performance.now() : 0;
   await stateReady;
 
-  const resultsContainer =
-    document.querySelector(
-      ".scaffold-layout__list, .jobs-search-results-list, ul.jobs-search-results__list",
-    ) || document.body;
+  const resultsContainer = document.querySelector(RESULTS_CONTAINER_SELECTOR) || document.body;
   const titleEls = Array.from(resultsContainer.querySelectorAll(CARD_TITLE_SELECTOR)).filter(
     (el) => {
       if (el.id === "root" || el === document.body || el === document.documentElement) return false;
-      if (
-        el.closest(
-          'header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]',
-        )
-      ) {
+      if (el.closest(EXCLUDED_REGION_SELECTOR)) {
         return false;
       }
       const text = el.innerText || el.textContent || "";
@@ -443,16 +428,9 @@ const runProcessAllCards = async (reason) => {
   const seenCards = new Set();
 
   for (const titleEl of titleEls) {
-    const displayCard =
-      titleEl.closest(
-        'li[data-occludable-job-id], li.jobs-search-results__list-item, [componentkey*="job-card"], div[class*="job-card-container"], div[class*="job-card-list"], article, .scaffold-layout__list-item',
-      ) || titleEl.parentElement;
+    const displayCard = titleEl.closest(JOB_CARD_SELECTOR) || titleEl.parentElement;
     if (!displayCard) continue;
-    if (
-      displayCard.closest(
-        'header, .global-nav, #global-nav, nav[class*="global-nav"], nav, #primaryNavLinksComponentRef, [componentkey*="primaryNav"], .jobs-search__job-details, .scaffold-layout__detail, div[class*="job-details"], aside, div[class*="job-view"]',
-      )
-    ) {
+    if (displayCard.closest(EXCLUDED_REGION_SELECTOR)) {
       continue;
     }
     // The selector matches several title elements inside the same card. Process
@@ -460,7 +438,7 @@ const runProcessAllCards = async (reason) => {
     if (seenCards.has(displayCard)) continue;
     seenCards.add(displayCard);
 
-    let lang = displayCard.getAttribute("data-job-lang") || titleEl.getAttribute("data-job-lang");
+    let lang = displayCard.getAttribute(LANG_MARKER) || titleEl.getAttribute(LANG_MARKER);
     if (lang) {
       applyLanguageToCard(displayCard, lang);
       continue;

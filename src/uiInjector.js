@@ -7,6 +7,18 @@ import {
   clearCardEffects,
   stateReady,
 } from "./jobCardManager.js";
+import {
+  FILTER_BAR_SELECTOR,
+  FILTER_PILL_SELECTOR,
+  GLOBAL_NAV_SELECTOR,
+  LANG_CANCEL_SELECTOR,
+  LANG_COUNT_SELECTOR,
+  LANG_DROPDOWN_SELECTOR,
+  LANG_OPTIONS_SELECTOR,
+  LANG_SHOW_SELECTOR,
+  PILL_ROOT_ID,
+  PILL_ROOT_SELECTOR,
+} from "./selectors.js";
 import { saveSelectedLanguages } from "./storage.js";
 
 // querySelector shortcut
@@ -16,11 +28,7 @@ let isAddingButton = false;
 let outsideClickHandler = null;
 let pillWatchdog = null;
 
-// Only the global navigation must be rejected. The filter bar's own <nav> is a
-// valid insertion target, so this deliberately does not match a bare `nav`.
-const GLOBAL_NAV_SELECTOR = "header, .global-nav, #global-nav, [componentkey*='primaryNav']";
-
-const getFiltersBar = () => qr("#JobsSearchFilters") || qr(".search-reusables__filters-bar");
+const getFiltersBar = () => qr(FILTER_BAR_SELECTOR);
 
 const getFilterList = (filtersBar) =>
   filtersBar.querySelector("div[role='radiogroup']") ||
@@ -29,7 +37,7 @@ const getFilterList = (filtersBar) =>
 
 const ensurePill = () => {
   if (!isSearchResultsPage()) return;
-  if (qr("#searchFilter_lang") !== null) return;
+  if (qr(FILTER_PILL_SELECTOR) !== null) return;
   buttonAdder();
 };
 
@@ -47,8 +55,8 @@ const processCards = () => {
 };
 
 const updateFilterButtonState = () => {
-  const countEl = qr("#langsCount");
-  const filterBtnEl = qr("#searchFilter_lang");
+  const countEl = qr(LANG_COUNT_SELECTOR);
+  const filterBtnEl = qr(FILTER_PILL_SELECTOR);
   const hasSelection = langsSelected.length > 0;
 
   if (countEl) {
@@ -63,7 +71,7 @@ const updateFilterButtonState = () => {
 };
 
 const renderLanguageOptions = () => {
-  const ul = qr("#lang-options-container");
+  const ul = qr(LANG_OPTIONS_SELECTOR);
   if (!ul) return;
 
   const languages = getDetectedLanguages().sort((a, b) =>
@@ -125,7 +133,7 @@ const onLanguageChange = (event) => {
 export const buttonAdder = async () => {
   if (!isSearchResultsPage()) return;
   if (isAddingButton) return;
-  if (qr("#searchFilter_lang") !== null) return;
+  if (qr(FILTER_PILL_SELECTOR) !== null) return;
 
   await stateReady;
   if (!isSearchResultsPage()) return;
@@ -142,17 +150,17 @@ export const buttonAdder = async () => {
     return;
   }
 
-  if (qr("#searchFilter_lang") !== null) return;
+  if (qr(FILTER_PILL_SELECTOR) !== null) return;
 
   isAddingButton = true;
   try {
     const data = await fetch(browser.runtime.getURL("./src/langSelector.html"));
     const selectorHTML = await data.text();
     if (!isSearchResultsPage()) return;
-    if (qr("#searchFilter_lang") !== null) return;
+    if (qr(FILTER_PILL_SELECTOR) !== null) return;
 
     const wrapper = document.createElement("div");
-    wrapper.id = "linkedin-lang-filter-root";
+    wrapper.id = PILL_ROOT_ID;
     wrapper.className = "e7a47a56 _1d9c1239";
     wrapper.setAttribute("data-display-contents", "true");
     wrapper.style.display = "inline-flex";
@@ -174,19 +182,19 @@ export const buttonAdder = async () => {
     }
 
     renderLanguageOptions();
-    qr("#lang-options-container")?.addEventListener("change", onLanguageChange);
+    qr(LANG_OPTIONS_SELECTOR)?.addEventListener("change", onLanguageChange);
 
-    const dropdown = qr("#lang-dropdown-panel");
+    const dropdown = qr(LANG_DROPDOWN_SELECTOR);
     const hideSelectorOptions = () => {
       if (dropdown) dropdown.style.display = "none";
-      const btn = qr("#searchFilter_lang");
+      const btn = qr(FILTER_PILL_SELECTOR);
       if (btn) btn.setAttribute("aria-expanded", "false");
     };
 
-    const cancelBtn = qr("#lang_cancel");
+    const cancelBtn = qr(LANG_CANCEL_SELECTOR);
     if (cancelBtn) cancelBtn.addEventListener("click", hideSelectorOptions);
 
-    const showBtn = qr("#lang_show");
+    const showBtn = qr(LANG_SHOW_SELECTOR);
     if (showBtn) {
       showBtn.addEventListener("click", () => {
         processCards();
@@ -194,7 +202,7 @@ export const buttonAdder = async () => {
       });
     }
 
-    const filterBtn = qr("#searchFilter_lang");
+    const filterBtn = qr(FILTER_PILL_SELECTOR);
     if (filterBtn && dropdown) {
       filterBtn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -209,7 +217,7 @@ export const buttonAdder = async () => {
       document.removeEventListener("click", outsideClickHandler);
     }
     outsideClickHandler = (e) => {
-      const container = qr("#searchFilter_lang")?.closest("div._1e5cedba");
+      const container = qr(FILTER_PILL_SELECTOR)?.closest("div._1e5cedba");
       if (container && !container.contains(e.target)) {
         hideSelectorOptions();
       }
@@ -235,7 +243,7 @@ export const teardownPageEffects = () => {
     clearInterval(pillWatchdog);
     pillWatchdog = null;
   }
-  qr("#linkedin-lang-filter-root")?.remove();
-  qr("#searchFilter_lang")?.remove();
+  qr(PILL_ROOT_SELECTOR)?.remove();
+  qr(FILTER_PILL_SELECTOR)?.remove();
   clearCardEffects();
 };
