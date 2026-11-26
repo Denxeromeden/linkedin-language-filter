@@ -41,8 +41,13 @@ browser.webRequest.onBeforeSendHeaders.addListener(
 const sendMessage = async (message, tabId) => {
   try {
     await browser.tabs.sendMessage(tabId, message);
-  } catch (e) {
-    // Ignore error if receiving end does not exist
+  } catch (error) {
+    // Expected when the tab has no content script: closed, reloading, or not on
+    // the search page. Anything else is a real messaging failure.
+    const reason = error?.message || "";
+    if (!/Receiving end does not exist|Could not establish connection/i.test(reason)) {
+      console.error("Could not send message to tab", tabId, error);
+    }
   }
 };
 
@@ -269,6 +274,7 @@ const listener = (type) => {
           requestDetails.tabId,
         );
       } catch (e) {
+        debug("Could not parse intercepted response, passing it through", e);
         filter.write(encoder.encode(str));
       }
 

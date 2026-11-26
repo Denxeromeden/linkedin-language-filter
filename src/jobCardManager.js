@@ -24,15 +24,15 @@ import {
   setCachedLanguage,
 } from "./storage.js";
 
-export const jobCardMap = new Map();
+const jobCardMap = new Map();
 // jobId -> posting, so a scan can look up a description without walking the list.
 export const cachedJobDescriptions = new Map();
 let resolvedJobIds = new WeakMap();
 export const langsSelected = [];
-export let searchJobIds = [];
-export const requestedJobIds = new Set();
+let searchJobIds = [];
+const requestedJobIds = new Set();
 
-export const setSelectedLanguages = (languages) => {
+const setSelectedLanguages = (languages) => {
   langsSelected.length = 0;
   langsSelected.push(...languages);
 };
@@ -56,10 +56,6 @@ export const getDetectedLanguages = () => {
     }
   }
   return [...languages].sort();
-};
-
-export const setSearchJobIds = (ids) => {
-  searchJobIds = ids;
 };
 
 export const pushSearchJobIds = (ids) => {
@@ -92,7 +88,7 @@ const getJobIdFromComponentKeyNearby = (el) => {
   return getJobIdFromComponentKey(componentCard);
 };
 
-export const extractJobIdAnywhere = (card) => {
+const extractJobIdAnywhere = (card) => {
   const componentJobId = getJobIdFromComponentKeyNearby(card);
   if (componentJobId) return componentJobId;
 
@@ -128,7 +124,7 @@ export const extractJobIdAnywhere = (card) => {
   return null;
 };
 
-export const getJobIdFromCard = (card, searchJobIdsList) => {
+const getJobIdFromCard = (card, searchJobIdsList) => {
   const componentJobId = getJobIdFromComponentKeyNearby(card);
   if (componentJobId) return componentJobId;
 
@@ -163,7 +159,7 @@ export const getJobIdFromCard = (card, searchJobIdsList) => {
   return extractJobIdAnywhere(card);
 };
 
-export const updatePostingLang = (postingTitle, lang) => {
+const updatePostingLang = (postingTitle, lang) => {
   if (!postingTitle || !lang) return false;
 
   const rawText = postingTitle.innerText || postingTitle.textContent || "";
@@ -295,7 +291,7 @@ export const clearCardEffects = () => {
   requestedJobIds.clear();
 };
 
-export const findJobCard = (postingId) => {
+const findJobCard = (postingId) => {
   if (jobCardMap.has(postingId)) {
     const cached = jobCardMap.get(postingId);
     if (cached && document.body.contains(cached) && !cached.closest(EXCLUDED_REGION_SELECTOR)) {
@@ -343,7 +339,7 @@ export const findJobCard = (postingId) => {
   return card;
 };
 
-export const applyPostingToDOM = async (posting) => {
+const applyPostingToDOM = async (posting) => {
   if (!isSearchResultsPage()) return false;
   await stateReady;
 

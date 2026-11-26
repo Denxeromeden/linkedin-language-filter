@@ -29,7 +29,7 @@ const getExcerpt = (text) => {
     : normalized;
 };
 
-export const pickLanguage = (result) => {
+const pickLanguage = (result) => {
   const best = result?.languages?.[0];
   if (!best) return null;
 
@@ -73,7 +73,7 @@ export const detectLanguage = (text) => {
   return detection;
 };
 
-export const walkJson = (obj, texts) => {
+const walkJson = (obj, texts) => {
   if (!obj) return;
   if (typeof obj === "string") {
     if (

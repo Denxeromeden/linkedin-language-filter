@@ -16,8 +16,6 @@ import { buttonAdder, teardownPageEffects } from "./uiInjector.js";
 
 let lastCardClickTime = 0;
 
-export const getLastCardClickTime = () => lastCardClickTime;
-
 export const initDomListeners = () => {
   document.addEventListener(
     "click",
