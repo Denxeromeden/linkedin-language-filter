@@ -35,9 +35,5 @@
     "webRequestFilterResponse",
     "cookies"
   ],
-  "host_permissions": [
-    "*://*.linkedin.com/jobs/*",
-    "*://*.linkedin.com/voyager/api/*",
-    "*://*.linkedin.com/flagship-web/*"
-  ]
+  "host_permissions": ["https://www.linkedin.com/*"]
 }
