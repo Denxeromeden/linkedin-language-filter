@@ -55,10 +55,12 @@ const sendMessage = async (message, tabId) => {
 // authentication; never log or persist the cookie value.
 const getCsrfToken = async () => {
   try {
-    const cookies = await browser.cookies.getAll({ domain: ".linkedin.com" });
-    const jsessionidCookie = cookies.find((c) => c.name === "JSESSIONID");
-    if (jsessionidCookie && jsessionidCookie.value) {
-      return jsessionidCookie.value.replace(/^"|"$/g, "");
+    const cookie = await browser.cookies.get({
+      url: LINKEDIN_JOBS_REFERER,
+      name: "JSESSIONID",
+    });
+    if (cookie?.value) {
+      return cookie.value.replace(/^"|"$/g, "");
     }
   } catch (e) {
     console.error("Failed to get JSESSIONID cookie:", e?.message || e);
