@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getSignificantUrl } from "./jobCardManager.js";
-import { extractJobIds } from "./jobUtils.js";
+import { extractJobIds, getSignificantUrl } from "./jobUtils.js";
 import { extractTextFromRsc } from "./languageDetector.js";
 
 describe("LinkedIn Language Filter Utilities", () => {

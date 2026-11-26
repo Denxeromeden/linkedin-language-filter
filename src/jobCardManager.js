@@ -1,5 +1,6 @@
 import { DEBUG, logger, MAX_MEMO_SIZE, isSearchResultsPage } from "./constants.js";
 import { memoSet, detectLanguage, detectionStats, extractTextFromRsc } from "./languageDetector.js";
+import { normalizeJobIds } from "./messages.js";
 import {
   CARD_COMPONENT_PREFIX,
   CARD_ID_MARKER,
@@ -60,18 +61,6 @@ export const getDetectedLanguages = () => {
 
 export const pushSearchJobIds = (ids) => {
   searchJobIds = [...new Set([...searchJobIds, ...ids])];
-};
-
-export const getSignificantUrl = (href) => {
-  try {
-    const url = new URL(href);
-    url.searchParams.delete("currentJobId");
-    url.searchParams.delete("position");
-    url.searchParams.delete("refId");
-    return url.pathname + "?" + url.searchParams.toString();
-  } catch (e) {
-    return href;
-  }
 };
 
 const getJobIdFromComponentKey = (el) => {
@@ -511,7 +500,7 @@ export const processBatchJob = async (data) => {
 export const processPrefetch = async (data) => {
   if (!isSearchResultsPage()) return;
   const postings = data.obj.included.filter(
-    (obj) => obj.$type === "com.linkedin.voyager.dash.jobs.JobPosting",
+    (obj) => obj?.$type === "com.linkedin.voyager.dash.jobs.JobPosting" && obj.description?.text,
   );
   await Promise.all(
     postings.map((pst) => {
@@ -524,13 +513,14 @@ export const processPrefetch = async (data) => {
 export const processDefault = async (data) => {
   if (!isSearchResultsPage()) return;
   const posting = data.obj.included[0];
+  if (!posting?.descriptionText?.text) return;
   posting.description = posting.descriptionText.text;
   await processPosting(posting);
 };
 
 export const processSearchJobIds = async (data) => {
   if (!isSearchResultsPage()) return;
-  searchJobIds = data.jobIds;
+  searchJobIds = normalizeJobIds(data.jobIds);
   logger.log("Received searchJobIds:", searchJobIds.length);
   await processAllCards("searchJobIds");
 };

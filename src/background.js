@@ -1,4 +1,4 @@
-import { extractJobIds, isSearchResultsUrl } from "./jobUtils.js";
+import { extractJobIds, isSearchResultsUrl, isValidJobId } from "./jobUtils.js";
 
 // Injected by webpack. Production builds set this to false; use
 // `npm run build:debug` when you need the diagnostic logs.
@@ -61,7 +61,7 @@ const getCsrfToken = async () => {
       return jsessionidCookie.value.replace(/^"|"$/g, "");
     }
   } catch (e) {
-    console.error("Failed to get JSESSIONID cookie", e);
+    console.error("Failed to get JSESSIONID cookie:", e?.message || e);
   }
   return "";
 };
@@ -273,8 +273,8 @@ const listener = (type) => {
           },
           requestDetails.tabId,
         );
-      } catch (e) {
-        debug("Could not parse intercepted response, passing it through", e);
+      } catch {
+        debug("Could not parse intercepted response, passing it through");
         filter.write(encoder.encode(str));
       }
 
@@ -315,8 +315,9 @@ browser.webRequest.onBeforeRequest.addListener(
 
 browser.runtime.onMessage.addListener((message, sender) => {
   if (
-    message.type === "fetchJobDescription" &&
-    message.jobId &&
+    message?.type === "fetchJobDescription" &&
+    isValidJobId(message.jobId) &&
+    sender.id === browser.runtime.id &&
     sender.tab &&
     isSearchResultsUrl(sender.tab.url)
   ) {

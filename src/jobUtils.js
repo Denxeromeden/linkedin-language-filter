@@ -1,4 +1,21 @@
-// Helpers shared by the content bundle and the background bundle.
+// Shared URL and job-ID helpers. Both bundles import from here; webpack
+// tree-shakes whatever a given bundle does not use.
+
+export const JOB_ID_PATTERN = /^\d{8,12}$/;
+
+// Collapses URLs that only differ by selection state, so a route change to
+// another job on the same search page is not treated as a new page.
+export const getSignificantUrl = (href) => {
+  try {
+    const url = new URL(href);
+    url.searchParams.delete("currentJobId");
+    url.searchParams.delete("position");
+    url.searchParams.delete("refId");
+    return url.pathname + "?" + url.searchParams.toString();
+  } catch (e) {
+    return href;
+  }
+};
 
 const SEARCH_RESULTS_PATH = "/jobs/search-results";
 
@@ -11,6 +28,9 @@ const isJobIdValue = (value) => {
   const numeric = parseInt(value, 10);
   return numeric < TIMESTAMP_MIN || numeric > TIMESTAMP_MAX;
 };
+
+export const isValidJobId = (value) =>
+  typeof value === "string" && JOB_ID_PATTERN.test(value) && isJobIdValue(value);
 
 export const isSearchResultsUrl = (url) => {
   if (!url) return false;

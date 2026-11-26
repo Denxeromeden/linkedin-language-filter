@@ -4,13 +4,8 @@ import {
   isSearchResultsPage,
   logger,
 } from "./constants.js";
-import {
-  getSignificantUrl,
-  cachedJobDescriptions,
-  processPosting,
-  processAllCards,
-} from "./jobCardManager.js";
-import { isSearchResultsUrl } from "./jobUtils.js";
+import { cachedJobDescriptions, processPosting, processAllCards } from "./jobCardManager.js";
+import { getSignificantUrl, isSearchResultsUrl } from "./jobUtils.js";
 import { JOB_CARD_SELECTOR, RESULTS_CONTAINER_SELECTOR } from "./selectors.js";
 import { buttonAdder, teardownPageEffects } from "./uiInjector.js";
 
