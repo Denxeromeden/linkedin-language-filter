@@ -1,6 +1,8 @@
-// Background scripts are not bundled, so this is a local switch. Keep it false
-// in released builds.
-const DEBUG = false;
+import { extractJobIds, isSearchResultsUrl } from "./jobUtils.js";
+
+// Injected by webpack. Production builds set this to false; use
+// `npm run build:debug` when you need the diagnostic logs.
+const DEBUG = typeof __DEBUG__ === "boolean" ? __DEBUG__ : false;
 
 const debug = (...args) => {
   if (DEBUG) {
@@ -17,20 +19,6 @@ const LINKEDIN_JOBS_REFERER = "https://www.linkedin.com/jobs/search-results/";
 // hammering LinkedIn. Each worker still pauses between jobs.
 const FETCH_CONCURRENCY = 8;
 const FETCH_DELAY_MS = 50;
-
-// Background scripts are loaded unbundled, so this mirrors constants.js.
-const isSearchResultsUrl = (url) => {
-  if (!url) return false;
-  try {
-    const { hostname, pathname } = new URL(url);
-    return (
-      (hostname === "linkedin.com" || hostname.endsWith(".linkedin.com")) &&
-      pathname.replace(/\/+$/, "") === "/jobs/search-results"
-    );
-  } catch (e) {
-    return false;
-  }
-};
 
 // LinkedIn's flagship-web page-data endpoints now reject requests that have no
 // Referer header (observed 2026-11-22; they answer 500 with an empty body).
@@ -56,33 +44,6 @@ const sendMessage = async (message, tabId) => {
   } catch (e) {
     // Ignore error if receiving end does not exist
   }
-};
-
-const extractJobIds = (text) => {
-  const ids = [];
-  const matches = text.match(/\b\d{8,12}\b/g);
-  if (matches) {
-    matches.forEach((m) => {
-      const numInt = parseInt(m, 10);
-      if (numInt < 1600000000 || numInt > 1899999999) {
-        ids.push(m);
-      }
-    });
-  }
-  const urnMatches = text.match(/(?:fsd_jobPosting|jobPosting|jobId)[^\d]*(\d{8,12})/g);
-  if (urnMatches) {
-    urnMatches.forEach((m) => {
-      const numMatch = m.match(/\d{8,12}/);
-      if (numMatch) {
-        const num = numMatch[0];
-        const numInt = parseInt(num, 10);
-        if (numInt < 1600000000 || numInt > 1899999999) {
-          ids.push(num);
-        }
-      }
-    });
-  }
-  return [...new Set(ids)];
 };
 
 // Secure Cookie Handling: Retrieve JSESSIONID strictly for transient API header

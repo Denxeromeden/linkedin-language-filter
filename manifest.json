@@ -16,7 +16,7 @@
     }
   ],
   "background": {
-    "scripts": ["./src/background.js"]
+    "scripts": ["./dist/background.js"]
   },
   "action": {
     "default_popup": "src/langSelector.html",

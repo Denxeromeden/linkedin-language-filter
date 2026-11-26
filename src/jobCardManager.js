@@ -78,33 +78,6 @@ export const getSignificantUrl = (href) => {
   }
 };
 
-export const extractJobIds = (text) => {
-  const ids = [];
-  const matches = text.match(/\b\d{8,12}\b/g);
-  if (matches) {
-    matches.forEach((m) => {
-      const numInt = parseInt(m, 10);
-      if (numInt < 1600000000 || numInt > 1899999999) {
-        ids.push(m);
-      }
-    });
-  }
-  const urnMatches = text.match(/(?:fsd_jobPosting|jobPosting|jobId)[^\d]*(\d{8,12})/g);
-  if (urnMatches) {
-    urnMatches.forEach((m) => {
-      const numMatch = m.match(/\d{8,12}/);
-      if (numMatch) {
-        const num = numMatch[0];
-        const numInt = parseInt(num, 10);
-        if (numInt < 1600000000 || numInt > 1899999999) {
-          ids.push(num);
-        }
-      }
-    });
-  }
-  return [...new Set(ids)];
-};
-
 const getJobIdFromComponentKey = (el) => {
   const componentKey = el?.getAttribute?.(COMPONENT_KEY_ATTRIBUTE);
   if (!componentKey?.startsWith(CARD_COMPONENT_PREFIX)) return null;

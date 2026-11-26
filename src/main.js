@@ -7,10 +7,10 @@ import {
   processPrefetch,
   processBatchJob,
   processSearchJobIds,
-  extractJobIds,
   pushSearchJobIds,
   processAllCards,
 } from "./jobCardManager.js";
+import { extractJobIds } from "./jobUtils.js";
 
 const qr = (selector) => document.querySelector(selector);
 

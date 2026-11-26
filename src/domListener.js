@@ -1,7 +1,6 @@
 import {
   DEBOUNCE_TIMEOUT,
   CLICK_SUPPRESS_TIMEOUT,
-  isSearchResultsUrl,
   isSearchResultsPage,
   logger,
 } from "./constants.js";
@@ -11,6 +10,7 @@ import {
   processPosting,
   processAllCards,
 } from "./jobCardManager.js";
+import { isSearchResultsUrl } from "./jobUtils.js";
 import { JOB_CARD_SELECTOR, RESULTS_CONTAINER_SELECTOR } from "./selectors.js";
 import { buttonAdder, teardownPageEffects } from "./uiInjector.js";
 
