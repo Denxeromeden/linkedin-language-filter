@@ -1,4 +1,4 @@
-<div
+export const langSelectorHtml = `<div
   class="_1e5cedba e1f058a3"
   data-display-contents="true"
   style="position: relative; display: inline-block; margin-right: 8px"
@@ -125,4 +125,4 @@
       </button>
     </div>
   </div>
-</div>
+</div>`;

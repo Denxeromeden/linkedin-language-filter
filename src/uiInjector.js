@@ -19,6 +19,7 @@ import {
   PILL_ROOT_ID,
   PILL_ROOT_SELECTOR,
 } from "./selectors.js";
+import { langSelectorHtml } from "./langSelector.js";
 import { saveSelectedLanguages } from "./storage.js";
 
 // querySelector shortcut
@@ -154,8 +155,6 @@ export const buttonAdder = async () => {
 
   isAddingButton = true;
   try {
-    const data = await fetch(browser.runtime.getURL("./src/langSelector.html"));
-    const selectorHTML = await data.text();
     if (!isSearchResultsPage()) return;
     if (qr(FILTER_PILL_SELECTOR) !== null) return;
 
@@ -166,7 +165,7 @@ export const buttonAdder = async () => {
     wrapper.style.display = "inline-flex";
     wrapper.style.alignItems = "center";
     wrapper.style.marginRight = "8px";
-    wrapper.innerHTML = selectorHTML;
+    wrapper.innerHTML = langSelectorHtml;
 
     const learnMoreBtn = Array.from(filterList.querySelectorAll("button")).find((btn) =>
       btn.textContent.trim().includes("Learn more"),
