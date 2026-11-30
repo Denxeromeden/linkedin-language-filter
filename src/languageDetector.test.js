@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createBrowserMock } from "../test/mocks/browser.js";
 
 const detectLanguageMock = vi.fn();
 const loadDetector = () => import("./languageDetector.js");
@@ -7,7 +8,8 @@ describe("detectLanguage", () => {
   beforeEach(() => {
     vi.resetModules();
     detectLanguageMock.mockReset();
-    vi.stubGlobal("browser", { i18n: { detectLanguage: detectLanguageMock } });
+    const { browser } = createBrowserMock({ detectLanguage: detectLanguageMock });
+    vi.stubGlobal("browser", browser);
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
@@ -100,5 +102,43 @@ describe("detectLanguage", () => {
     vi.stubGlobal("browser", {});
     const { detectLanguage } = await loadDetector();
     await expect(detectLanguage("Some English job description.")).resolves.toBeNull();
+  });
+});
+
+describe("extractTextFromRsc", () => {
+  it("extracts nested strings and ignores internal component fields", async () => {
+    const { extractTextFromRsc } = await loadDetector();
+    const payload =
+      '1:{"data":{"description":"We are hiring a senior engineer in Berlin.","componentId":"com.linkedin.sdui.Job","id":"123456789012","className":"foo"}}';
+    expect(extractTextFromRsc(payload)).toBe("We are hiring a senior engineer in Berlin.");
+  });
+
+  it("joins text from multiple RSC lines", async () => {
+    const { extractTextFromRsc } = await loadDetector();
+    const payload = [
+      '1:{"data":"First line of the description."}',
+      '2:{"data":"Second line of the description."}',
+    ].join("\n");
+    expect(extractTextFromRsc(payload)).toBe(
+      "First line of the description. Second line of the description.",
+    );
+  });
+
+  it("skips malformed lines but keeps valid ones", async () => {
+    const { extractTextFromRsc } = await loadDetector();
+    const payload = ["1:{not-json", '2:{"data":"A valid job description line."}'].join("\n");
+    expect(extractTextFromRsc(payload)).toBe("A valid job description line.");
+  });
+
+  it("falls back to parsing the whole payload as JSON", async () => {
+    const { extractTextFromRsc } = await loadDetector();
+    expect(extractTextFromRsc('{"data":"Plain JSON description text."}')).toBe(
+      "Plain JSON description text.",
+    );
+  });
+
+  it("returns an empty string for text that is not JSON", async () => {
+    const { extractTextFromRsc } = await loadDetector();
+    expect(extractTextFromRsc("Just a plain description.")).toBe("");
   });
 });

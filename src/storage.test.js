@@ -1,27 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const createStorage = (initial = {}) => {
-  const data = { ...initial };
-  return {
-    data,
-    get: vi.fn(async (keys) => {
-      if (Array.isArray(keys)) {
-        return Object.fromEntries(
-          keys
-            .filter((key) => Object.prototype.hasOwnProperty.call(data, key))
-            .map((key) => [key, data[key]]),
-        );
-      }
-      if (typeof keys === "string") {
-        return Object.prototype.hasOwnProperty.call(data, keys) ? { [keys]: data[keys] } : {};
-      }
-      return { ...data };
-    }),
-    set: vi.fn(async (values) => {
-      Object.assign(data, values);
-    }),
-  };
-};
+import { createStorage } from "../test/mocks/browser.js";
 
 describe("storage", () => {
   beforeEach(() => {
