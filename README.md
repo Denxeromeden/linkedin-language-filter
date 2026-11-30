@@ -27,4 +27,25 @@ Moreover, you can filter jobs using the language filter at the top
 
 ![image](https://github.com/M1h4n1k/linkedin-language-filter/assets/82715719/d7ca252b-e6ac-425c-9689-03164cd885e1)
 
+## Permissions and privacy
+
+The extension asks only for the access it needs to filter LinkedIn job search results, and all processing happens on your device.
+
+| Permission | Why it is needed |
+| --- | --- |
+| `storage` | Stores your selected languages and the detected-language cache in Firefox's local extension storage. |
+| `webRequest` | Watches LinkedIn search-result and GraphQL responses on `www.linkedin.com` to find job IDs, and adds a missing `Referer` header where LinkedIn requires one for its API responses. |
+| `webRequestBlocking` | Required by Firefox for the blocking `webRequest` listeners above. Intercepted responses are passed through unchanged. |
+| `webRequestFilterResponse` | Firefox permission that lets those listeners read response bodies so job IDs can be extracted. Bodies are not stored or sent anywhere. |
+| `cookies` | Reads only the `JSESSIONID` cookie for `https://www.linkedin.com` and uses it as a CSRF token for description requests. The value is never logged or saved. |
+| Host access (`https://www.linkedin.com/*`) | Limits every background listener and network request to `www.linkedin.com`. |
+
+Privacy stance:
+
+- No analytics, telemetry, ads, or third-party servers. The extension does not contain remote code.
+- Language detection runs locally with Firefox's built-in `browser.i18n.detectLanguage` (CLD2); job text is never sent to a third party.
+- Job descriptions are requested from LinkedIn using your existing session, the same as the page would, and are only used in the current tab.
+- The extension only runs on LinkedIn job search pages and only caches language results in local extension storage.
+- There are no `web_accessible_resources`, so no extension files are exposed to web pages.
+
 
