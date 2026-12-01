@@ -26,8 +26,83 @@ export const initDomListeners = () => {
 
   let oldHref = document.location.href;
   const body = document.querySelector("body");
+
+  let mutationTimeout = null;
+  let resultsObserver = null;
+  let resultsTarget = null;
+  let scanOnAttach = false;
+
+  const clearPendingScan = () => {
+    if (mutationTimeout) {
+      clearTimeout(mutationTimeout);
+      mutationTimeout = null;
+    }
+  };
+
+  const scheduleCardsScan = () => {
+    clearPendingScan();
+    mutationTimeout = setTimeout(() => {
+      if (!isSearchResultsPage()) return;
+      if (Date.now() - lastCardClickTime < CLICK_SUPPRESS_TIMEOUT) return;
+      processAllCards("mutation").catch((error) => {
+        logger.error("Could not process job cards:", error);
+      });
+    }, DEBOUNCE_TIMEOUT);
+  };
+
+  const disconnectResultsObserver = () => {
+    resultsObserver?.disconnect();
+    resultsObserver = null;
+    resultsTarget = null;
+    clearPendingScan();
+  };
+
+  const ensureResultsObserver = () => {
+    if (!isSearchResultsPage()) {
+      disconnectResultsObserver();
+      return;
+    }
+
+    const target = document.querySelector(RESULTS_CONTAINER_SELECTOR);
+
+    if (!target) {
+      resultsObserver?.disconnect();
+      resultsTarget = null;
+      clearPendingScan();
+      scanOnAttach = true;
+      return;
+    }
+
+    if (resultsObserver && resultsTarget === target && target.isConnected) {
+      return;
+    }
+
+    resultsObserver?.disconnect();
+
+    resultsObserver ??= new MutationObserver((mutations) => {
+      if (!isSearchResultsPage()) return;
+      if (Date.now() - lastCardClickTime < CLICK_SUPPRESS_TIMEOUT) return;
+
+      const hasAddedNodes = mutations.some((m) => m.addedNodes && m.addedNodes.length > 0);
+      if (!hasAddedNodes) return;
+
+      scheduleCardsScan();
+    });
+
+    resultsTarget = target;
+    resultsObserver.observe(target, {
+      childList: true,
+      subtree: true,
+    });
+
+    if (scanOnAttach) scheduleCardsScan();
+    scanOnAttach = true;
+  };
+
   if (body) {
     const observer = new MutationObserver(() => {
+      if (isSearchResultsPage()) ensureResultsObserver();
+
       if (oldHref === document.location.href) return;
 
       const newHref = document.location.href;
@@ -39,7 +114,10 @@ export const initDomListeners = () => {
 
       if (!newSupported) {
         // Only undo effects the extension created; never touch other pages.
-        if (oldSupported) teardownPageEffects();
+        if (oldSupported) {
+          teardownPageEffects();
+          disconnectResultsObserver();
+        }
         return;
       }
       if (!oldSupported) {
@@ -60,30 +138,5 @@ export const initDomListeners = () => {
     observer.observe(body, { childList: true, subtree: true });
   }
 
-  let mutationTimeout = null;
-  const target = document.querySelector(RESULTS_CONTAINER_SELECTOR) || document.body;
-
-  if (target) {
-    const domObserver = new MutationObserver((mutations) => {
-      if (!isSearchResultsPage()) return;
-      if (Date.now() - lastCardClickTime < CLICK_SUPPRESS_TIMEOUT) return;
-
-      const hasAddedNodes = mutations.some((m) => m.addedNodes && m.addedNodes.length > 0);
-      if (!hasAddedNodes) return;
-
-      if (mutationTimeout) clearTimeout(mutationTimeout);
-      mutationTimeout = setTimeout(() => {
-        if (!isSearchResultsPage()) return;
-        if (Date.now() - lastCardClickTime < CLICK_SUPPRESS_TIMEOUT) return;
-        processAllCards("mutation").catch((error) => {
-          logger.error("Could not process job cards:", error);
-        });
-      }, DEBOUNCE_TIMEOUT);
-    });
-
-    domObserver.observe(target, {
-      childList: true,
-      subtree: true,
-    });
-  }
+  ensureResultsObserver();
 };

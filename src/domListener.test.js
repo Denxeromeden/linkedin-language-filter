@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jobCardHtml, renderFixture, resultsListHtml } from "../test/fixtures/jobCards.js";
 import { FEED_URL, SEARCH_RESULTS_URL } from "../test/fixtures/urls.js";
+import { RESULTS_CONTAINER_SELECTOR } from "./selectors.js";
 
 vi.mock("./uiInjector.js", () => ({
   buttonAdder: vi.fn(async () => {}),
@@ -20,12 +21,17 @@ class FakeMutationObserver {
 
   constructor(callback) {
     this.callback = callback;
+    this.target = null;
     FakeMutationObserver.instances.push(this);
   }
 
-  observe() {}
+  observe(target) {
+    this.target = target;
+  }
 
-  disconnect() {}
+  disconnect() {
+    this.target = null;
+  }
 
   trigger(addedNodes = []) {
     this.callback([{ addedNodes }]);
@@ -60,19 +66,22 @@ describe("domListener route transitions", () => {
   });
 
   it("tears down page effects when leaving the search-results route", async () => {
-    const [routeObserver] = await loadListener();
+    const [routeObserver, resultsObserver] = await loadListener();
     const { teardownPageEffects } = await import("./uiInjector.js");
 
     window.happyDOM.setURL(FEED_URL);
     routeObserver.trigger();
 
     expect(teardownPageEffects).toHaveBeenCalled();
+    expect(resultsObserver.target).toBeNull();
   });
 
   it("adds the filter pill when entering the search-results route", async () => {
     window.happyDOM.setURL(FEED_URL);
     const [routeObserver] = await loadListener();
     const { buttonAdder } = await import("./uiInjector.js");
+
+    expect(FakeMutationObserver.instances).toHaveLength(1);
 
     window.happyDOM.setURL(SEARCH_URL);
     routeObserver.trigger();
@@ -105,6 +114,45 @@ describe("domListener route transitions", () => {
     routeObserver.trigger();
 
     expect(processAllCards).not.toHaveBeenCalled();
+  });
+
+  it("attaches the results observer when the results container appears", async () => {
+    document.body.innerHTML = "";
+    const [routeObserver] = await loadListener();
+
+    expect(FakeMutationObserver.instances).toHaveLength(1);
+
+    renderResults();
+    routeObserver.trigger();
+
+    const resultsObserver = FakeMutationObserver.instances[1];
+    expect(resultsObserver.target).toBe(document.querySelector(RESULTS_CONTAINER_SELECTOR));
+
+    const { processAllCards } = await import("./jobCardManager.js");
+    await new Promise((resolve) => setTimeout(resolve, 450));
+
+    expect(processAllCards).toHaveBeenCalledWith("mutation");
+  });
+
+  it("reattaches the results observer after the results container is replaced", async () => {
+    const [routeObserver, resultsObserver] = await loadListener();
+    const oldTarget = document.querySelector(RESULTS_CONTAINER_SELECTOR);
+
+    renderResults();
+    const newTarget = document.querySelector(RESULTS_CONTAINER_SELECTOR);
+
+    expect(newTarget).not.toBe(oldTarget);
+    expect(oldTarget.isConnected).toBe(false);
+
+    routeObserver.trigger();
+
+    expect(resultsObserver.target).toBe(newTarget);
+
+    const { processAllCards } = await import("./jobCardManager.js");
+    resultsObserver.trigger([document.createElement("li")]);
+    await new Promise((resolve) => setTimeout(resolve, 450));
+
+    expect(processAllCards).toHaveBeenCalledWith("mutation");
   });
 
   it("rescanning is debounced after results are added", async () => {
