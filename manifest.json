@@ -5,6 +5,15 @@
 
   "description": "Adds an option to filter jobs based on the language of the description",
 
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "{b0a1507a-ae4b-4c4e-b4a5-b507dc96e324}",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  },
+
   "icons": {
     "48": "icons/icon48.svg"
   },

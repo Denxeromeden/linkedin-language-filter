@@ -1,0 +1,407 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FEED_URL, SEARCH_RESULTS_URL } from "../test/fixtures/urls.js";
+
+const JOB_ID = "12345678";
+const OTHER_JOB_ID = "87654321";
+const LONG_TEXT = "x".repeat(201);
+const REFERER = "https://www.linkedin.com/jobs/search-results/";
+
+const createFilter = () => ({
+  ondata: null,
+  onstop: null,
+  write: vi.fn(),
+  disconnect: vi.fn(),
+});
+
+const createBackgroundBrowser = () => {
+  const listeners = {};
+  const filters = [];
+  const browser = {
+    runtime: {
+      id: "test-extension",
+      onMessage: {
+        addListener: vi.fn((listener) => {
+          listeners.message = listener;
+        }),
+      },
+    },
+    tabs: { sendMessage: vi.fn(async () => {}) },
+    cookies: { get: vi.fn(async () => null) },
+    webRequest: {
+      onBeforeSendHeaders: {
+        addListener: vi.fn((listener) => {
+          listeners.beforeSendHeaders = listener;
+        }),
+      },
+      onHeadersReceived: {
+        addListener: vi.fn((listener) => {
+          listeners.headersReceived = listener;
+        }),
+      },
+      onBeforeRequest: {
+        addListener: vi.fn((listener) => {
+          listeners.beforeRequest = listener;
+        }),
+      },
+      filterResponseData: vi.fn(() => {
+        const filter = createFilter();
+        filters.push(filter);
+        return filter;
+      }),
+    },
+  };
+
+  return { browser, listeners, filters };
+};
+
+const jsonResponse = (text, { ok = true, status = 200 } = {}) => ({
+  ok,
+  status,
+  text: vi.fn(async () => text),
+});
+
+const emitFilter = (filter, chunks) => {
+  const encoder = new TextEncoder();
+  for (const chunk of chunks) {
+    filter.ondata({ data: encoder.encode(chunk) });
+  }
+  filter.onstop();
+};
+
+const decodeWritten = (filter) => new TextDecoder().decode(filter.write.mock.calls[0][0]);
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+describe("background", () => {
+  let browser;
+  let listeners;
+  let filters;
+  let fetchMock;
+  let consoleError;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    ({ browser, listeners, filters } = createBackgroundBrowser());
+    fetchMock = vi.fn();
+    vi.stubGlobal("browser", browser);
+    vi.stubGlobal("fetch", fetchMock);
+    consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    await import("./background.js");
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const interceptSearch = (payload, { url = SEARCH_RESULTS_URL, tabId = 7 } = {}) => {
+    listeners.headersReceived({ requestId: "search-1", tabId, url });
+    const filter = filters.at(-1);
+    emitFilter(filter, Array.isArray(payload) ? payload : [payload]);
+    return filter;
+  };
+
+  it("adds a Referer header only when one is missing", () => {
+    const withHeaders = listeners.beforeSendHeaders({
+      requestHeaders: [{ name: "Accept", value: "*/*" }],
+    });
+    expect(withHeaders.requestHeaders).toEqual([
+      { name: "Accept", value: "*/*" },
+      { name: "Referer", value: REFERER },
+    ]);
+
+    const existing = listeners.beforeSendHeaders({
+      requestHeaders: [{ name: "referer", value: "https://example.com/" }],
+    });
+    expect(existing.requestHeaders).toHaveLength(1);
+    expect(existing.requestHeaders[0].name).toBe("referer");
+
+    const noHeaders = listeners.beforeSendHeaders({});
+    expect(noHeaders.requestHeaders).toEqual([{ name: "Referer", value: REFERER }]);
+  });
+
+  it("streams search responses, extracts job IDs, and fetches descriptions", async () => {
+    browser.cookies.get.mockResolvedValue({ value: '"csrf-token"' });
+    fetchMock.mockResolvedValue(jsonResponse(LONG_TEXT));
+
+    const filter = interceptSearch(['{"jobId":"1234', '5678"}']);
+
+    expect(decodeWritten(filter)).toBe('{"jobId":"12345678"}');
+    expect(filter.disconnect).toHaveBeenCalledOnce();
+    expect(browser.tabs.sendMessage).toHaveBeenCalledWith(7, {
+      type: "searchJobIds",
+      jobIds: [JOB_ID],
+    });
+
+    await vi.waitFor(() => {
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(7, {
+        type: "batchJob",
+        jobId: JOB_ID,
+        descriptionText: LONG_TEXT,
+      });
+    });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toContain("/flagship-web/rsc-action/actions/component");
+    expect(options).toMatchObject({
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/plain, */*",
+        "csrf-token": "csrf-token",
+        "x-li-csrf-token": "csrf-token",
+        "X-Requested-With": "XMLHttpRequest",
+      },
+    });
+    expect(JSON.parse(options.body).clientArguments.payload.jobId).toBe(JOB_ID);
+  });
+
+  it("skips interception for selected-job URL variants", () => {
+    expect(
+      listeners.headersReceived({
+        requestId: "search-1",
+        tabId: 7,
+        url: `${SEARCH_RESULTS_URL}&currentJobId=${JOB_ID}`,
+      }),
+    ).toEqual({});
+    expect(
+      listeners.headersReceived({
+        requestId: "search-2",
+        tabId: 7,
+        url: "https://www.linkedin.com/jobs/search-results/?jobCard=1",
+      }),
+    ).toEqual({});
+    expect(browser.webRequest.filterResponseData).not.toHaveBeenCalled();
+  });
+
+  it("passes through search responses without job IDs", () => {
+    const filter = interceptSearch("nothing useful");
+
+    expect(decodeWritten(filter)).toBe("nothing useful");
+    expect(browser.tabs.sendMessage).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not send short RSC responses", async () => {
+    fetchMock.mockResolvedValue(jsonResponse("short"));
+
+    interceptSearch(JSON.stringify({ jobId: JOB_ID }));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    await flush();
+
+    expect(browser.tabs.sendMessage).not.toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ type: "batchJob" }),
+    );
+  });
+
+  it("does not refetch descriptions that already succeeded", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(LONG_TEXT));
+
+    interceptSearch(JSON.stringify({ jobId: JOB_ID }));
+    await vi.waitFor(() => {
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ type: "batchJob" }),
+      );
+    });
+
+    interceptSearch(JSON.stringify({ jobId: JOB_ID }));
+    await flush();
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("skips failed RSC responses", async () => {
+    fetchMock.mockResolvedValue(jsonResponse("", { ok: false, status: 500 }));
+
+    interceptSearch(JSON.stringify({ jobId: JOB_ID }));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    await flush();
+
+    expect(browser.tabs.sendMessage).not.toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ type: "batchJob" }),
+    );
+  });
+
+  it("logs network failures and skips the description", async () => {
+    fetchMock.mockRejectedValue(new Error("offline"));
+
+    interceptSearch(JSON.stringify({ jobId: JOB_ID }));
+    await vi.waitFor(() => {
+      expect(consoleError).toHaveBeenCalledWith(
+        "RSC fetch failed for job",
+        JOB_ID,
+        expect.any(Error),
+      );
+    });
+    await flush();
+
+    expect(browser.tabs.sendMessage).not.toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ type: "batchJob" }),
+    );
+  });
+
+  it("continues with an empty CSRF token when the cookie lookup fails", async () => {
+    browser.cookies.get.mockRejectedValue(new Error("denied"));
+    fetchMock.mockResolvedValue(jsonResponse(LONG_TEXT));
+
+    interceptSearch(JSON.stringify({ jobId: JOB_ID }));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+
+    expect(consoleError).toHaveBeenCalledWith("Failed to get JSESSIONID cookie:", "denied");
+    expect(fetchMock.mock.calls[0][1].headers["csrf-token"]).toBe("");
+  });
+
+  it("parses GraphQL search responses and forwards them", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(LONG_TEXT));
+    listeners.beforeRequest({
+      requestId: "graphql-1",
+      tabId: 9,
+      url: "https://www.linkedin.com/voyager/api/graphql?query=abc",
+      documentUrl: SEARCH_RESULTS_URL,
+    });
+    const filter = filters.at(-1);
+    const payload = JSON.stringify({ data: { jobPosting: JOB_ID } });
+
+    emitFilter(filter, [payload]);
+
+    expect(decodeWritten(filter)).toBe(payload);
+    expect(browser.tabs.sendMessage).toHaveBeenCalledWith(9, {
+      type: "searchJobIds",
+      jobIds: [JOB_ID],
+    });
+    expect(browser.tabs.sendMessage).toHaveBeenCalledWith(9, {
+      type: "graphqlSearch",
+      obj: JSON.parse(payload),
+    });
+    await vi.waitFor(() => {
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        9,
+        expect.objectContaining({ type: "batchJob" }),
+      );
+    });
+  });
+
+  it("forwards GraphQL responses without job IDs", () => {
+    listeners.beforeRequest({
+      requestId: "graphql-1",
+      tabId: 9,
+      url: "https://www.linkedin.com/voyager/api/graphql?query=abc",
+      documentUrl: SEARCH_RESULTS_URL,
+    });
+    const filter = filters.at(-1);
+    const payload = JSON.stringify({ data: {} });
+
+    emitFilter(filter, [payload]);
+
+    expect(browser.tabs.sendMessage).toHaveBeenCalledWith(9, {
+      type: "graphqlSearch",
+      obj: JSON.parse(payload),
+    });
+    expect(browser.tabs.sendMessage).not.toHaveBeenCalledWith(
+      9,
+      expect.objectContaining({ type: "searchJobIds" }),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("passes through malformed GraphQL responses", () => {
+    listeners.beforeRequest({
+      requestId: "graphql-1",
+      tabId: 9,
+      url: "https://www.linkedin.com/voyager/api/graphql?query=abc",
+      documentUrl: SEARCH_RESULTS_URL,
+    });
+    const filter = filters.at(-1);
+
+    emitFilter(filter, ["not json"]);
+
+    expect(decodeWritten(filter)).toBe("not json");
+    expect(browser.tabs.sendMessage).not.toHaveBeenCalledWith(
+      9,
+      expect.objectContaining({ type: "graphqlSearch" }),
+    );
+  });
+
+  it("ignores GraphQL requests outside the search page or for a selected job", () => {
+    expect(
+      listeners.beforeRequest({
+        requestId: "graphql-1",
+        tabId: 9,
+        url: "https://www.linkedin.com/voyager/api/graphql?query=abc",
+        documentUrl: FEED_URL,
+      }),
+    ).toEqual({});
+    expect(
+      listeners.beforeRequest({
+        requestId: "graphql-2",
+        tabId: 9,
+        url: "https://www.linkedin.com/voyager/api/graphql?jobCard=1",
+        documentUrl: SEARCH_RESULTS_URL,
+      }),
+    ).toEqual({});
+    expect(browser.webRequest.filterResponseData).not.toHaveBeenCalled();
+  });
+
+  it("fetches descriptions only for valid content-script messages", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(LONG_TEXT));
+
+    listeners.message(
+      { type: "fetchJobDescription", jobId: JOB_ID },
+      { id: "test-extension", tab: { id: 5, url: SEARCH_RESULTS_URL } },
+    );
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+
+    listeners.message(
+      { type: "fetchJobDescription", jobId: "123" },
+      { id: "test-extension", tab: { id: 5, url: SEARCH_RESULTS_URL } },
+    );
+    listeners.message(
+      { type: "fetchJobDescription", jobId: OTHER_JOB_ID },
+      { id: "another-extension", tab: { id: 5, url: SEARCH_RESULTS_URL } },
+    );
+    listeners.message(
+      { type: "fetchJobDescription", jobId: OTHER_JOB_ID },
+      { id: "test-extension", tab: { id: 5, url: FEED_URL } },
+    );
+    listeners.message(
+      { type: "fetchJobDescription", jobId: OTHER_JOB_ID },
+      { id: "test-extension" },
+    );
+    await flush();
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("ignores expected tab messaging failures and reports unexpected ones", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(LONG_TEXT));
+    browser.tabs.sendMessage.mockRejectedValueOnce(
+      new Error("Could not establish connection. Receiving end does not exist."),
+    );
+
+    interceptSearch(JSON.stringify({ jobId: JOB_ID }));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    await flush();
+
+    expect(consoleError).not.toHaveBeenCalledWith(
+      "Could not send message to tab",
+      expect.anything(),
+      expect.anything(),
+    );
+
+    browser.tabs.sendMessage.mockRejectedValueOnce(new Error("boom"));
+    interceptSearch(JSON.stringify({ jobId: OTHER_JOB_ID }));
+    await vi.waitFor(() => {
+      expect(consoleError).toHaveBeenCalledWith(
+        "Could not send message to tab",
+        7,
+        expect.any(Error),
+      );
+    });
+  });
+});
