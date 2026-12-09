@@ -448,6 +448,61 @@ describe("jobCardManager", () => {
     expect(sendMessage).toHaveBeenCalledTimes(2);
   });
 
+  it("re-requests a description after the timeout", async () => {
+    const { sendMessage } = stubBrowser({ selectedLanguages: [] });
+    renderFixture(resultsListHtml(jobCardHtml()));
+    const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+
+    const { processAllCards } = await loadManager();
+    await processAllCards("test");
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+
+    now.mockReturnValue(11001);
+    await processAllCards("test");
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops requesting after the retry limit", async () => {
+    const { sendMessage } = stubBrowser({ selectedLanguages: [] });
+    renderFixture(resultsListHtml(jobCardHtml()));
+    const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+
+    const { processAllCards } = await loadManager();
+    await processAllCards("test");
+    now.mockReturnValue(11001);
+    await processAllCards("test");
+    now.mockReturnValue(22002);
+    await processAllCards("test");
+
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops requesting once a batch response arrives", async () => {
+    const { sendMessage } = stubBrowser({ selectedLanguages: [] });
+    renderFixture(resultsListHtml(jobCardHtml()));
+
+    const { processAllCards, processBatchJob } = await loadManager();
+    await processAllCards("test");
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+
+    await processBatchJob({ jobId: "12345678", descriptionText: "short" });
+    await processAllCards("test");
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears description request state with card effects", async () => {
+    const { sendMessage } = stubBrowser({ selectedLanguages: [] });
+    renderFixture(resultsListHtml(jobCardHtml()));
+
+    const { processAllCards, clearCardEffects } = await loadManager();
+    await processAllCards("test");
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+
+    clearCardEffects();
+    await processAllCards("test");
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+  });
+
   it("applies prefetch and default postings", async () => {
     stubBrowser({ selectedLanguages: [] });
     renderFixture(

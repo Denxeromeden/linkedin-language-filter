@@ -50,6 +50,6 @@ Privacy stance:
 
 - No analytics, telemetry, ads, or third-party servers. The extension does not contain remote code.
 - Language detection runs locally with Firefox's built-in `browser.i18n.detectLanguage` (CLD2); job text is never sent to a third party.
-- Job descriptions are requested from LinkedIn using your existing session, the same as the page would, and are only used in the current tab.
+- Job descriptions are requested from LinkedIn using your existing session, the same as the page would, and are kept only in the background script's memory for the browser session. They are never persisted and never sent to a third party.
 - The extension only runs on LinkedIn job search pages and only caches language results in local extension storage.
 - There are no `web_accessible_resources`, so no extension files are exposed to web pages.

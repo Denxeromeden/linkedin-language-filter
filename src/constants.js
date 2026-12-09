@@ -29,4 +29,10 @@ export const RELIABLE_LANGUAGE_CONFIDENCE = 70;
 export const MAX_CACHED_LANGUAGES = 2000;
 export const LANGUAGE_CACHE_WRITE_DELAY = 1000;
 
+// How long to wait for a description before asking again, and how many times a
+// card may ask. A lost message is retried; a posting with no usable
+// description is not requested forever.
+export const DESCRIPTION_REQUEST_TIMEOUT_MS = 10000;
+export const MAX_DESCRIPTION_REQUESTS = 2;
+
 export const isSearchResultsPage = () => isSearchResultsUrl(window.location.href);

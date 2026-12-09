@@ -28,26 +28,26 @@ npm run build
 
 Webpack creates two bundles in `dist/`:
 
-| Output | Entry point | Purpose |
-| --- | --- | --- |
-| `dist/main.js` | `entry.js` → `src/main.js` | Content script: DOM observation, message handling, language detection, tagging, and filtering. |
-| `dist/background.js` | `src/background.js` | Background script: LinkedIn request interception and job-description fetching. |
+| Output               | Entry point                | Purpose                                                                                        |
+| -------------------- | -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `dist/main.js`       | `entry.js` → `src/main.js` | Content script: DOM observation, message handling, language detection, tagging, and filtering. |
+| `dist/background.js` | `src/background.js`        | Background script: LinkedIn request interception and job-description fetching.                 |
 
 The manifest references these generated files. Build after changing source code before loading or reloading the extension in Firefox.
 
 ## Available scripts
 
-| Command | Description |
-| --- | --- |
-| `npm run build` | Create production bundles with debug logging disabled. |
-| `npm run build:debug` | Create production bundles with diagnostic logging enabled. |
-| `npm run check` | Run formatting check, ESLint, tests, and production build in sequence. |
-| `npm run format:check` | Check formatting with Prettier. |
-| `npm run format` | Apply Prettier formatting. |
-| `npm run lint` | Run ESLint. |
-| `npm run lint:fix` | Apply ESLint autofixes where available. |
-| `npm run test` | Run the Vitest suite once. |
-| `npm run test:coverage` | Run tests with V8 coverage reporting and configured thresholds. |
+| Command                 | Description                                                            |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `npm run build`         | Create production bundles with debug logging disabled.                 |
+| `npm run build:debug`   | Create production bundles with diagnostic logging enabled.             |
+| `npm run check`         | Run formatting check, ESLint, tests, and production build in sequence. |
+| `npm run format:check`  | Check formatting with Prettier.                                        |
+| `npm run format`        | Apply Prettier formatting.                                             |
+| `npm run lint`          | Run ESLint.                                                            |
+| `npm run lint:fix`      | Apply ESLint autofixes where available.                                |
+| `npm run test`          | Run the Vitest suite once.                                             |
+| `npm run test:coverage` | Run tests with V8 coverage reporting and configured thresholds.        |
 
 `npm run check` does not run the extension-specific `web-ext` lint or `npm audit`; both are separate checks in CI.
 

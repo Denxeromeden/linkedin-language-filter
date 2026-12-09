@@ -1,4 +1,11 @@
-import { DEBUG, logger, MAX_MEMO_SIZE, isSearchResultsPage } from "./constants.js";
+import {
+  DEBUG,
+  DESCRIPTION_REQUEST_TIMEOUT_MS,
+  MAX_DESCRIPTION_REQUESTS,
+  MAX_MEMO_SIZE,
+  isSearchResultsPage,
+  logger,
+} from "./constants.js";
 import { memoSet, detectLanguage, detectionStats, extractTextFromRsc } from "./languageDetector.js";
 import { normalizeJobIds } from "./messages.js";
 import {
@@ -31,7 +38,9 @@ export const cachedJobDescriptions = new Map();
 let resolvedJobIds = new WeakMap();
 export const langsSelected = [];
 let searchJobIds = [];
-const requestedJobIds = new Set();
+// jobId -> { lastRequestedAt, attempts }. Bounded retries cover a message lost
+// before the content script could receive it, without polling forever.
+const requestedJobIds = new Map();
 
 const setSelectedLanguages = (languages) => {
   langsSelected.length = 0;
@@ -223,8 +232,16 @@ const applyLanguageToCard = (card, lang) => {
 };
 
 const requestJobDescription = (jobId) => {
-  if (requestedJobIds.has(jobId)) return;
-  requestedJobIds.add(jobId);
+  const now = Date.now();
+  const previous = requestedJobIds.get(jobId);
+  if (previous) {
+    if (previous.attempts >= MAX_DESCRIPTION_REQUESTS) return;
+    if (now - previous.lastRequestedAt < DESCRIPTION_REQUEST_TIMEOUT_MS) return;
+  }
+  requestedJobIds.set(jobId, {
+    lastRequestedAt: now,
+    attempts: (previous?.attempts ?? 0) + 1,
+  });
   try {
     const request = browser.runtime.sendMessage({ type: "fetchJobDescription", jobId });
     if (request?.catch) {
@@ -474,6 +491,10 @@ export const processAllCards = (reason = "unknown") => {
 
 export const processBatchJob = async (data) => {
   if (!isSearchResultsPage()) return;
+  // The description arrived, so stop retrying this job even if it turns out to
+  // be unusable or has no detectable language.
+  const requestState = requestedJobIds.get(data.jobId);
+  if (requestState) requestState.attempts = MAX_DESCRIPTION_REQUESTS;
   logger.log(
     "Received batchJob for jobId:",
     data.jobId,

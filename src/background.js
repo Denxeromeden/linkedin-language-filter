@@ -117,33 +117,69 @@ const fetchJobDescription = async (jobId, csrfToken) => {
   }
 };
 
-// Avoid fetching the same posting again when several intercepted responses
-// contain overlapping job IDs.
-const MAX_FETCHED_JOB_IDS = 2000;
-const fetchedJobIds = new Set();
+// Descriptions are cached, not just remembered, so a content script that starts
+// listening late (or a second tab on the same search) still receives the text.
+const MAX_CACHED_DESCRIPTIONS = 2000;
+const descriptionCache = new Map(); // jobId -> descriptionText | null
+const descriptionWaiters = new Map(); // jobId -> Set<tabId>
 const inFlightJobIds = new Set();
 
-const rememberFetchedJobId = (jobId) => {
-  fetchedJobIds.add(jobId);
-  if (fetchedJobIds.size > MAX_FETCHED_JOB_IDS) {
-    fetchedJobIds.delete(fetchedJobIds.values().next().value);
+const cacheDescription = (jobId, descriptionText) => {
+  // Re-insert so Map iteration order doubles as LRU order.
+  descriptionCache.delete(jobId);
+  descriptionCache.set(jobId, descriptionText);
+  if (descriptionCache.size > MAX_CACHED_DESCRIPTIONS) {
+    descriptionCache.delete(descriptionCache.keys().next().value);
   }
+};
+
+const sendCachedDescription = (jobId, tabId) => {
+  const descriptionText = descriptionCache.get(jobId);
+  if (typeof descriptionText !== "string" || descriptionText.length === 0) return;
+  sendMessage({ type: "batchJob", jobId, descriptionText }, tabId);
+};
+
+const addDescriptionWaiter = (jobId, tabId) => {
+  if (!descriptionWaiters.has(jobId)) descriptionWaiters.set(jobId, new Set());
+  descriptionWaiters.get(jobId).add(tabId);
+};
+
+const notifyDescriptionWaiters = (jobId) => {
+  const waiters = descriptionWaiters.get(jobId);
+  if (!waiters) return;
+  descriptionWaiters.delete(jobId);
+  for (const tabId of waiters) sendCachedDescription(jobId, tabId);
 };
 
 const fetchJobDescriptions = async (jobIds, tabId) => {
   if (!Array.isArray(jobIds) || jobIds.length === 0) return;
 
-  const pendingJobIds = jobIds.filter(
-    (jobId) => !fetchedJobIds.has(jobId) && !inFlightJobIds.has(jobId),
-  );
-  const duplicates = jobIds.length - pendingJobIds.length;
+  const uniqueJobIds = [...new Set(jobIds)];
+  const pendingJobIds = [];
+  let servedFromCache = 0;
+
+  for (const jobId of uniqueJobIds) {
+    if (descriptionCache.has(jobId)) {
+      servedFromCache += 1;
+      sendCachedDescription(jobId, tabId);
+    } else {
+      addDescriptionWaiter(jobId, tabId);
+      if (!inFlightJobIds.has(jobId)) pendingJobIds.push(jobId);
+    }
+  }
+
+  const duplicates = uniqueJobIds.length - pendingJobIds.length;
   if (pendingJobIds.length === 0) {
-    debug("Skipped duplicate job description batch", { jobs: jobIds.length, duplicates });
+    debug("Job descriptions already cached or in flight", {
+      jobs: uniqueJobIds.length,
+      servedFromCache,
+    });
     return;
   }
+
   for (const jobId of pendingJobIds) inFlightJobIds.add(jobId);
 
-  debug("Fetching job descriptions", { jobs: pendingJobIds.length, duplicates });
+  debug("Fetching job descriptions", { jobs: pendingJobIds.length, duplicates, servedFromCache });
   const startedAt = DEBUG ? Date.now() : 0;
   const stats = { rscOk: 0, rscFail: 0, skipped: 0 };
   const csrfToken = await getCsrfToken();
@@ -162,21 +198,15 @@ const fetchJobDescriptions = async (jobIds, tabId) => {
         debug("No description found for jobId:", jobId);
       } else if (result.skipped) {
         stats.skipped += 1;
-        rememberFetchedJobId(jobId);
+        cacheDescription(jobId, null);
         debug("Skipped short RSC description for jobId:", jobId, "length:", result.length);
       } else {
         stats.rscOk += 1;
-        rememberFetchedJobId(jobId);
+        cacheDescription(jobId, result.descriptionText);
         debug("Fetched description for jobId:", jobId);
-        sendMessage(
-          {
-            type: "batchJob",
-            jobId: jobId,
-            descriptionText: result.descriptionText,
-          },
-          tabId,
-        );
       }
+      // Failed fetches stay out of the cache so a later request retries them.
+      notifyDescriptionWaiters(jobId);
 
       if (nextIndex < pendingJobIds.length) {
         await new Promise((resolve) => setTimeout(resolve, FETCH_DELAY_MS));
@@ -190,6 +220,7 @@ const fetchJobDescriptions = async (jobIds, tabId) => {
   debug("Finished job description batch", {
     jobs: pendingJobIds.length,
     duplicates,
+    servedFromCache,
     ...stats,
     elapsedMs: DEBUG ? Date.now() - startedAt : 0,
   });

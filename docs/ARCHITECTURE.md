@@ -62,25 +62,25 @@ Authentication uses the user's existing LinkedIn session:
 
 The cookie value is not logged or persisted. A missing cookie results in an empty token; a failed HTTP response or fetch error produces no description result.
 
-Fetching is bounded to eight concurrent workers. Each worker pauses for 50 ms between jobs. Two background-level sets prevent duplicate work across overlapping intercepted responses: `inFlightJobIds` covers active requests, and `fetchedJobIds` remembers completed or deliberately skipped IDs. The completed-ID set is capped at 2,000 entries. A successful response shorter than 200 characters is treated as skipped and remembered; failed requests are not added to that completed set.
+Fetching is bounded to eight concurrent workers. Each worker pauses for 50 ms between jobs. Duplicate work across overlapping intercepted responses is prevented by `inFlightJobIds` plus a `descriptionCache`. The cache maps a job ID to its raw RSC text, or to `null` for a response deliberately skipped as too short, and is capped at 2,000 entries with the oldest evicted first. `descriptionWaiters` records which tabs asked for an ID that is still being fetched, so every waiter receives the description when the fetch completes. Failed requests are not cached, so a later request retries them.
 
-For a usable response, the background script sends a `batchJob` message to the tab that produced the IDs. The message contains the job ID and raw RSC response text. The tab ID is carried from the intercepted request, so the result is delivered to the corresponding content-script instance.
+For a usable response, the background script caches the text and sends a `batchJob` message to every tab waiting for that job ID, including the tab that produced the IDs. The message contains the job ID and raw RSC response text. The tab IDs are carried from the intercepted requests, so each result is delivered to the corresponding content-script instance.
 
-The content script also has a fallback path: when a card has a job ID but no description or cached language, it sends `fetchJobDescription` to the background script. The background accepts that request only when the sender is this extension, the sender has a tab, the tab is on a supported search-results URL, and the job ID is valid.
+The content script also has a fallback path: when a card has a job ID but no description or cached language, it sends `fetchJobDescription` to the background script. The background accepts that request only when the sender is this extension, the sender has a tab, the tab is on a supported search-results URL, and the job ID is valid. Requests for already-cached IDs are answered immediately from the cache, so a content script that starts listening after the initial fetch still receives the text. The content script asks at most twice per job ID with a 10-second gap, and stops retrying once a `batchJob` arrives.
 
 ## 3. Messaging
 
 The content script registers its runtime message listener in `src/main.js`. Messages are type-allowlisted in `src/messages.js`; unknown types are ignored. Payload shape is checked before a processor runs.
 
-| Message type | Direction | Purpose |
-| --- | --- | --- |
-| `searchJobIds` | Background → content | Supplies the IDs found in a search response. The content script normalizes and replaces its current search-ID list, then scans cards. |
-| `graphqlSearch` | Background → content | Supplies a parsed GraphQL object. The content script extracts and adds any IDs found in it, then scans cards. |
-| `batchJob` | Background → content | Supplies one fetched description as raw RSC text. The content script extracts its text and processes that posting. |
-| `fetchJobDescription` | Content → background | Requests a description for a card whose ID is known but whose description is not yet available. |
-| `default`, `prefetch` | Content processors | Supported content-side processors for posting-shaped payloads. They are allowlisted and validated, although the current background flow primarily emits `searchJobIds`, `graphqlSearch`, and `batchJob`. |
+| Message type          | Direction            | Purpose                                                                                                                                                                                                  |
+| --------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `searchJobIds`        | Background → content | Supplies the IDs found in a search response. The content script normalizes and replaces its current search-ID list, then scans cards.                                                                    |
+| `graphqlSearch`       | Background → content | Supplies a parsed GraphQL object. The content script extracts and adds any IDs found in it, then scans cards.                                                                                            |
+| `batchJob`            | Background → content | Supplies one fetched description as raw RSC text. The content script extracts its text and processes that posting.                                                                                       |
+| `fetchJobDescription` | Content → background | Requests a description for a card whose ID is known but whose description is not yet available. The background answers from its cache when possible, otherwise it fetches the text.                      |
+| `default`, `prefetch` | Content processors   | Supported content-side processors for posting-shaped payloads. They are allowlisted and validated, although the current background flow primarily emits `searchJobIds`, `graphqlSearch`, and `batchJob`. |
 
-`browser.tabs.sendMessage` failures caused by a missing content-script receiver (for example, during navigation or reload) are treated as expected. Other messaging failures are logged. The content script ignores messages when its current page is not a supported search-results page.
+`browser.tabs.sendMessage` failures caused by a missing content-script receiver (for example, during navigation or reload) are treated as expected. Other messaging failures are logged. Because descriptions are cached in the background, a message missed this way is re-sent when the card requests that job ID again. The content script ignores messages when its current page is not a supported search-results page.
 
 ## 4. Detection
 
@@ -158,13 +158,13 @@ The body observer also classifies old and new URLs:
 
 ## Implementation map
 
-| Concern | Source |
-| --- | --- |
-| Extension entry points and message dispatch | `src/main.js`, `entry.js`, `manifest.json` |
-| Network interception and description retrieval | `src/background.js` |
-| URL and job-ID validation | `src/jobUtils.js` |
-| Message contracts and payload validation | `src/messages.js` |
-| RSC text extraction and CLD2 detection | `src/languageDetector.js` |
-| Card matching, tagging, visibility, and scan scheduling | `src/jobCardManager.js`, `src/selectors.js` |
-| Persistent language state | `src/storage.js` |
-| Filter UI and route cleanup | `src/uiInjector.js`, `src/domListener.js`, `src/langSelector.js` |
+| Concern                                                 | Source                                                           |
+| ------------------------------------------------------- | ---------------------------------------------------------------- |
+| Extension entry points and message dispatch             | `src/main.js`, `entry.js`, `manifest.json`                       |
+| Network interception and description retrieval          | `src/background.js`                                              |
+| URL and job-ID validation                               | `src/jobUtils.js`                                                |
+| Message contracts and payload validation                | `src/messages.js`                                                |
+| RSC text extraction and CLD2 detection                  | `src/languageDetector.js`                                        |
+| Card matching, tagging, visibility, and scan scheduling | `src/jobCardManager.js`, `src/selectors.js`                      |
+| Persistent language state                               | `src/storage.js`                                                 |
+| Filter UI and route cleanup                             | `src/uiInjector.js`, `src/domListener.js`, `src/langSelector.js` |

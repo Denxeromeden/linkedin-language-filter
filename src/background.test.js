@@ -184,15 +184,22 @@ describe("background", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("does not send short RSC responses", async () => {
+  it("caches short RSC responses without sending or refetching them", async () => {
     fetchMock.mockResolvedValue(jsonResponse("short"));
 
     interceptSearch(JSON.stringify({ jobId: JOB_ID }));
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     await flush();
 
+    listeners.message(
+      { type: "fetchJobDescription", jobId: JOB_ID },
+      { id: "test-extension", tab: { id: 5, url: SEARCH_RESULTS_URL } },
+    );
+    await flush();
+
+    expect(fetchMock).toHaveBeenCalledOnce();
     expect(browser.tabs.sendMessage).not.toHaveBeenCalledWith(
-      7,
+      5,
       expect.objectContaining({ type: "batchJob" }),
     );
   });
@@ -214,6 +221,66 @@ describe("background", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
+  it("re-sends a cached description when the content script asks later", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(LONG_TEXT));
+
+    interceptSearch(JSON.stringify({ jobId: JOB_ID }));
+    await vi.waitFor(() => {
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ type: "batchJob", jobId: JOB_ID }),
+      );
+    });
+
+    listeners.message(
+      { type: "fetchJobDescription", jobId: JOB_ID },
+      { id: "test-extension", tab: { id: 5, url: SEARCH_RESULTS_URL } },
+    );
+
+    await vi.waitFor(() => {
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(5, {
+        type: "batchJob",
+        jobId: JOB_ID,
+        descriptionText: LONG_TEXT,
+      });
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("answers a request that arrives while the fetch is in flight", async () => {
+    let resolveFetch;
+    fetchMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = () => resolve(jsonResponse(LONG_TEXT));
+        }),
+    );
+
+    listeners.message(
+      { type: "fetchJobDescription", jobId: JOB_ID },
+      { id: "test-extension", tab: { id: 5, url: SEARCH_RESULTS_URL } },
+    );
+    listeners.message(
+      { type: "fetchJobDescription", jobId: JOB_ID },
+      { id: "test-extension", tab: { id: 6, url: SEARCH_RESULTS_URL } },
+    );
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    resolveFetch();
+
+    await vi.waitFor(() => {
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        5,
+        expect.objectContaining({ type: "batchJob" }),
+      );
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        6,
+        expect.objectContaining({ type: "batchJob" }),
+      );
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it("skips failed RSC responses", async () => {
     fetchMock.mockResolvedValue(jsonResponse("", { ok: false, status: 500 }));
 
@@ -225,6 +292,20 @@ describe("background", () => {
       7,
       expect.objectContaining({ type: "batchJob" }),
     );
+  });
+
+  it("retries a failed RSC response on a later request", async () => {
+    fetchMock.mockResolvedValue(jsonResponse("", { ok: false, status: 500 }));
+
+    interceptSearch(JSON.stringify({ jobId: JOB_ID }));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    await flush();
+
+    listeners.message(
+      { type: "fetchJobDescription", jobId: JOB_ID },
+      { id: "test-extension", tab: { id: 5, url: SEARCH_RESULTS_URL } },
+    );
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
   });
 
   it("logs network failures and skips the description", async () => {
