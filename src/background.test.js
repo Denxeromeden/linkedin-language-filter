@@ -68,7 +68,10 @@ const emitFilter = (filter, chunks) => {
   filter.onstop();
 };
 
-const decodeWritten = (filter) => new TextDecoder().decode(filter.write.mock.calls[0][0]);
+const decodeWritten = (filter) => {
+  const decoder = new TextDecoder();
+  return filter.write.mock.calls.map(([chunk]) => decoder.decode(chunk, { stream: true })).join("");
+};
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -338,7 +341,7 @@ describe("background", () => {
     expect(fetchMock.mock.calls[0][1].headers["csrf-token"]).toBe("");
   });
 
-  it("parses GraphQL search responses and forwards them", async () => {
+  it("scans GraphQL search responses and forwards only the job IDs", async () => {
     fetchMock.mockResolvedValue(jsonResponse(LONG_TEXT));
     listeners.beforeRequest({
       requestId: "graphql-1",
@@ -358,7 +361,7 @@ describe("background", () => {
     });
     expect(browser.tabs.sendMessage).toHaveBeenCalledWith(9, {
       type: "graphqlSearch",
-      obj: JSON.parse(payload),
+      jobIds: [JOB_ID],
     });
     await vi.waitFor(() => {
       expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
@@ -368,7 +371,7 @@ describe("background", () => {
     });
   });
 
-  it("forwards GraphQL responses without job IDs", () => {
+  it("passes GraphQL responses without job IDs through and sends nothing", () => {
     listeners.beforeRequest({
       requestId: "graphql-1",
       tabId: 9,
@@ -380,14 +383,8 @@ describe("background", () => {
 
     emitFilter(filter, [payload]);
 
-    expect(browser.tabs.sendMessage).toHaveBeenCalledWith(9, {
-      type: "graphqlSearch",
-      obj: JSON.parse(payload),
-    });
-    expect(browser.tabs.sendMessage).not.toHaveBeenCalledWith(
-      9,
-      expect.objectContaining({ type: "searchJobIds" }),
-    );
+    expect(decodeWritten(filter)).toBe(payload);
+    expect(browser.tabs.sendMessage).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -407,6 +404,49 @@ describe("background", () => {
       9,
       expect.objectContaining({ type: "graphqlSearch" }),
     );
+  });
+
+  it("writes each chunk through immediately and finds IDs split across chunks", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(LONG_TEXT));
+    const filter = interceptSearch("");
+    filter.write.mockClear();
+    browser.tabs.sendMessage.mockClear();
+
+    listeners.headersReceived({
+      requestId: "search-split",
+      tabId: 7,
+      url: SEARCH_RESULTS_URL,
+    });
+    const split = filters.at(-1);
+    const encoder = new TextEncoder();
+    split.ondata({ data: encoder.encode('{"jobId":"1234') });
+    expect(split.write).toHaveBeenCalledTimes(1);
+    split.ondata({ data: encoder.encode('5678"}') });
+    expect(split.write).toHaveBeenCalledTimes(2);
+    split.onstop();
+
+    expect(decodeWritten(split)).toBe('{"jobId":"12345678"}');
+    expect(split.disconnect).toHaveBeenCalledOnce();
+    expect(browser.tabs.sendMessage).toHaveBeenCalledWith(7, {
+      type: "searchJobIds",
+      jobIds: [JOB_ID],
+    });
+  });
+
+  it("still passes oversized responses through but skips scanning them", () => {
+    listeners.headersReceived({
+      requestId: "search-big",
+      tabId: 7,
+      url: SEARCH_RESULTS_URL,
+    });
+    const filter = filters.at(-1);
+    const chunk = new TextEncoder().encode(`{"jobId":"${JOB_ID}"}`.padEnd(9 * 1024 * 1024, " "));
+    filter.ondata({ data: chunk });
+    filter.onstop();
+
+    expect(filter.write).toHaveBeenCalledTimes(1);
+    expect(filter.disconnect).toHaveBeenCalledOnce();
+    expect(browser.tabs.sendMessage).not.toHaveBeenCalled();
   });
 
   it("ignores GraphQL requests outside the search page or for a selected job", () => {

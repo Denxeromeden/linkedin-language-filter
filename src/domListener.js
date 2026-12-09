@@ -101,9 +101,14 @@ export const initDomListeners = () => {
 
   if (body) {
     const observer = new MutationObserver(() => {
-      if (isSearchResultsPage()) ensureResultsObserver();
+      const hrefChanged = oldHref !== document.location.href;
+      // Re-query the DOM only when the route changed or the attached results
+      // container is gone; body mutations are otherwise frequent and irrelevant.
+      if ((hrefChanged || !resultsTarget || !resultsTarget.isConnected) && isSearchResultsPage()) {
+        ensureResultsObserver();
+      }
 
-      if (oldHref === document.location.href) return;
+      if (!hrefChanged) return;
 
       const newHref = document.location.href;
       const oldSupported = isSearchResultsUrl(oldHref);

@@ -45,24 +45,28 @@ export const isSearchResultsUrl = (url) => {
   }
 };
 
+// Patterns that tie a number to a job. Preferred over bare numbers, which also
+// match company IDs, tracking IDs and other unrelated values in LinkedIn payloads.
+const PRECISE_ID_PATTERNS = [
+  /(?:fsd_jobPosting|jobPosting|jobId)[^\d]{0,40}(\d{8,12})/g,
+  /\/jobs\/view\/(?:[^\s"'/?]*-)?(\d{8,12})/g,
+  /currentJobId=(\d{8,12})/g,
+];
+
 export const extractJobIds = (text) => {
   if (typeof text !== "string") return [];
 
-  const ids = [];
-  const matches = text.match(/\b\d{8,12}\b/g);
-  if (matches) {
-    for (const match of matches) {
-      if (isJobIdValue(match)) ids.push(match);
+  const ids = new Set();
+  for (const pattern of PRECISE_ID_PATTERNS) {
+    for (const match of text.matchAll(pattern)) {
+      if (isJobIdValue(match[1])) ids.add(match[1]);
     }
   }
+  if (ids.size > 0) return [...ids];
 
-  const urnMatches = text.match(/(?:fsd_jobPosting|jobPosting|jobId)[^\d]*(\d{8,12})/g);
-  if (urnMatches) {
-    for (const match of urnMatches) {
-      const id = match.match(/\d{8,12}/)?.[0];
-      if (id && isJobIdValue(id)) ids.push(id);
-    }
+  // Fallback for payloads that carry bare IDs with no recognisable key.
+  for (const match of text.match(/\b\d{8,12}\b/g) ?? []) {
+    if (isJobIdValue(match)) ids.add(match);
   }
-
-  return [...new Set(ids)];
+  return [...ids];
 };

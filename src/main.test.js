@@ -121,7 +121,7 @@ describe("main bootstrap", () => {
       { type: "default", obj: null },
       { type: "prefetch", obj: { included: "not-an-array" } },
       { type: "searchJobIds", jobIds: "12345678" },
-      { type: "graphqlSearch", obj: null },
+      { type: "graphqlSearch", jobIds: null },
     ];
 
     for (const message of messages) {
@@ -165,7 +165,7 @@ describe("main bootstrap", () => {
 
     processors.listener({
       type: "graphqlSearch",
-      obj: { data: "urn:li:fsd_jobPosting:12345678" },
+      jobIds: ["12345678", "not-an-id"],
     });
 
     expect(processors.pushSearchJobIds).toHaveBeenCalledWith(["12345678"]);
@@ -175,7 +175,7 @@ describe("main bootstrap", () => {
   it("does not process cards for GraphQL messages without job IDs", async () => {
     const processors = await loadMain();
 
-    processors.listener({ type: "graphqlSearch", obj: { data: "no job IDs" } });
+    processors.listener({ type: "graphqlSearch", jobIds: [] });
 
     expect(processors.pushSearchJobIds).not.toHaveBeenCalled();
     expect(processors.processAllCards).not.toHaveBeenCalled();

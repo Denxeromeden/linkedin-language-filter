@@ -20,7 +20,7 @@
 
   "content_scripts": [
     {
-      "matches": ["*://*.linkedin.com/jobs/search-results*"],
+      "matches": ["https://www.linkedin.com/jobs/search-results*"],
       "js": ["./dist/main.js"]
     }
   ],
@@ -38,5 +38,8 @@
     "webRequestFilterResponse",
     "cookies"
   ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
   "host_permissions": ["https://www.linkedin.com/*"]
 }

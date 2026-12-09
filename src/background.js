@@ -119,7 +119,9 @@ const fetchJobDescription = async (jobId, csrfToken) => {
 
 // Descriptions are cached, not just remembered, so a content script that starts
 // listening late (or a second tab on the same search) still receives the text.
-const MAX_CACHED_DESCRIPTIONS = 2000;
+// Entries hold the raw RSC response (tens of KB each), so keep this modest; the
+// content script persists detected languages separately.
+const MAX_CACHED_DESCRIPTIONS = 300;
 const descriptionCache = new Map(); // jobId -> descriptionText | null
 const descriptionWaiters = new Map(); // jobId -> Set<tabId>
 const inFlightJobIds = new Set();
@@ -226,37 +228,63 @@ const fetchJobDescriptions = async (jobIds, tabId) => {
   });
 };
 
+// Bodies larger than this are passed through but not scanned for job IDs.
+const MAX_BUFFERED_BODY_CHARS = 8 * 1024 * 1024;
+
+// Passes every chunk to the page as soon as it arrives, so LinkedIn's own page is
+// never delayed or altered, and keeps a decoded copy to scan once the response ends.
+const tapResponse = (requestId, onComplete) => {
+  const filter = browser.webRequest.filterResponseData(requestId);
+  const decoder = new TextDecoder("utf-8");
+  let body = "";
+  let overflowed = false;
+
+  filter.ondata = (event) => {
+    if (!overflowed) {
+      body += decoder.decode(event.data, { stream: true });
+      if (body.length > MAX_BUFFERED_BODY_CHARS) {
+        overflowed = true;
+        body = "";
+      }
+    }
+    filter.write(event.data);
+  };
+
+  filter.onstop = () => {
+    filter.disconnect();
+    if (overflowed) return;
+    try {
+      onComplete(body + decoder.decode());
+    } catch (error) {
+      console.error("Could not process intercepted response", error);
+    }
+  };
+
+  filter.onerror = () => {
+    try {
+      filter.disconnect();
+    } catch {
+      // Already disconnected.
+    }
+  };
+};
+
+const announceJobIds = (jobIds, tabId, extraMessageType) => {
+  if (jobIds.length === 0) return;
+  sendMessage({ type: "searchJobIds", jobIds }, tabId);
+  if (extraMessageType) sendMessage({ type: extraMessageType, jobIds }, tabId);
+  fetchJobDescriptions(jobIds, tabId);
+};
+
 const searchResultsListener = (requestDetails) => {
   if (requestDetails.url.includes("currentJobId") || requestDetails.url.includes("jobCard")) {
     return {};
   }
-  const filter = browser.webRequest.filterResponseData(requestDetails.requestId);
-  const decoder = new TextDecoder("utf-8");
-  const encoder = new TextEncoder();
-  let str = "";
-
-  filter.ondata = (event) => {
-    str += decoder.decode(event.data, { stream: true });
-  };
-
-  filter.onstop = () => {
-    filter.write(encoder.encode(str));
-    filter.disconnect();
-
-    const jobIds = extractJobIds(str);
+  tapResponse(requestDetails.requestId, (body) => {
+    const jobIds = extractJobIds(body);
     debug("Extracted jobIds from search response:", jobIds);
-    if (jobIds.length > 0) {
-      sendMessage(
-        {
-          type: "searchJobIds",
-          jobIds: jobIds,
-        },
-        requestDetails.tabId,
-      );
-      fetchJobDescriptions(jobIds, requestDetails.tabId);
-    }
-  };
-
+    announceJobIds(jobIds, requestDetails.tabId);
+  });
   return {};
 };
 
@@ -270,53 +298,6 @@ browser.webRequest.onHeadersReceived.addListener(
   },
   ["blocking", "responseHeaders"],
 );
-
-const listener = (type) => {
-  return (requestDetails) => {
-    const filter = browser.webRequest.filterResponseData(requestDetails.requestId);
-    const decoder = new TextDecoder("utf-8");
-    const encoder = new TextEncoder();
-    let str = "";
-
-    filter.ondata = (event) => {
-      str += decoder.decode(event.data, { stream: true });
-    };
-
-    filter.onstop = () => {
-      try {
-        const objs = JSON.parse(str);
-        filter.write(encoder.encode(JSON.stringify(objs)));
-
-        const jobIds = extractJobIds(str);
-        if (jobIds.length > 0) {
-          sendMessage(
-            {
-              type: "searchJobIds",
-              jobIds: jobIds,
-            },
-            requestDetails.tabId,
-          );
-          fetchJobDescriptions(jobIds, requestDetails.tabId);
-        }
-
-        sendMessage(
-          {
-            type: type,
-            obj: objs,
-          },
-          requestDetails.tabId,
-        );
-      } catch {
-        debug("Could not parse intercepted response, passing it through");
-        filter.write(encoder.encode(str));
-      }
-
-      filter.disconnect();
-    };
-
-    return {};
-  };
-};
 
 browser.webRequest.onBeforeRequest.addListener(
   (requestDetails) => {
@@ -337,8 +318,10 @@ browser.webRequest.onBeforeRequest.addListener(
     ) {
       return {};
     }
-    const type = "graphqlSearch";
-    return listener(type)(requestDetails);
+    tapResponse(requestDetails.requestId, (body) => {
+      announceJobIds(extractJobIds(body), requestDetails.tabId, "graphqlSearch");
+    });
+    return {};
   },
   {
     urls: ["https://www.linkedin.com/voyager/api/graphql*"],

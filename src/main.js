@@ -10,8 +10,12 @@ import {
   pushSearchJobIds,
   processAllCards,
 } from "./jobCardManager.js";
-import { extractJobIds } from "./jobUtils.js";
-import { hasPostingObjects, isValidBatchJob, isValidContentMessage } from "./messages.js";
+import {
+  hasPostingObjects,
+  isValidBatchJob,
+  isValidContentMessage,
+  normalizeJobIds,
+} from "./messages.js";
 
 const qr = (selector) => document.querySelector(selector);
 
@@ -21,7 +25,7 @@ const processors = {
   batchJob: processBatchJob,
   searchJobIds: processSearchJobIds,
   graphqlSearch: (data) => {
-    const jobIds = extractJobIds(JSON.stringify(data.obj));
+    const jobIds = normalizeJobIds(data.jobIds);
     if (jobIds.length > 0) {
       pushSearchJobIds(jobIds);
       processAllCards("graphqlSearch");
@@ -36,12 +40,11 @@ const isValidPayload = (message) => {
     case "batchJob":
       return isValidBatchJob(message);
     case "searchJobIds":
+    case "graphqlSearch":
       return Array.isArray(message.jobIds);
     case "prefetch":
     case "default":
       return hasPostingObjects(message);
-    case "graphqlSearch":
-      return Boolean(message.obj);
     default:
       return true;
   }

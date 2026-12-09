@@ -31,6 +31,17 @@ describe("LinkedIn Language Filter Utilities", () => {
       expect(extractJobIds({})).toEqual([]);
     });
 
+    it("should prefer job-keyed IDs over unrelated bare numbers", () => {
+      const text = '{"companyId":55555555,"trk":98765432} urn:li:fsd_jobPosting:12345678';
+      expect(extractJobIds(text)).toEqual(["12345678"]);
+    });
+
+    it("should read IDs from job URLs and currentJobId parameters", () => {
+      const text =
+        'href="/jobs/view/senior-dev-3912345678/" and ?currentJobId=4987654321&position=1 unrelated 55555555';
+      expect(extractJobIds(text)).toEqual(["3912345678", "4987654321"]);
+    });
+
     it("should ignore numbers that are too short or too long", () => {
       expect(extractJobIds("1234567 1234567890123 87654321")).toEqual(["87654321"]);
     });
