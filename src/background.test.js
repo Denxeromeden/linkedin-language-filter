@@ -1,6 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FEED_URL, SEARCH_RESULTS_URL } from "../test/fixtures/urls.js";
 
+const jobUtilsState = vi.hoisted(() => ({ failExtraction: false }));
+
+vi.mock("./jobUtils.js", async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    extractJobIds: (...args) => {
+      if (jobUtilsState.failExtraction) throw new Error("boom");
+      return actual.extractJobIds(...args);
+    },
+  };
+});
+
 const JOB_ID = "12345678";
 const OTHER_JOB_ID = "87654321";
 const LONG_TEXT = "x".repeat(201);
@@ -93,6 +106,7 @@ describe("background", () => {
   });
 
   afterEach(() => {
+    jobUtilsState.failExtraction = false;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -447,6 +461,54 @@ describe("background", () => {
     expect(filter.write).toHaveBeenCalledTimes(1);
     expect(filter.disconnect).toHaveBeenCalledOnce();
     expect(browser.tabs.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("disconnects the response when the intercepted request errors", () => {
+    listeners.headersReceived({
+      requestId: "search-error",
+      tabId: 7,
+      url: SEARCH_RESULTS_URL,
+    });
+    const filter = filters.at(-1);
+
+    filter.onerror();
+
+    expect(filter.disconnect).toHaveBeenCalledOnce();
+  });
+
+  it("ignores errors when the response is already disconnected", () => {
+    listeners.headersReceived({
+      requestId: "search-error",
+      tabId: 7,
+      url: SEARCH_RESULTS_URL,
+    });
+    const filter = filters.at(-1);
+    filter.disconnect.mockImplementationOnce(() => {
+      throw new Error("already disconnected");
+    });
+
+    expect(() => filter.onerror()).not.toThrow();
+  });
+
+  it("logs and continues when processing an intercepted response fails", () => {
+    jobUtilsState.failExtraction = true;
+    listeners.headersReceived({
+      requestId: "search-broken",
+      tabId: 7,
+      url: SEARCH_RESULTS_URL,
+    });
+    const filter = filters.at(-1);
+    filter.ondata({
+      data: new TextEncoder().encode(JSON.stringify({ jobId: JOB_ID })),
+    });
+
+    expect(() => filter.onstop()).not.toThrow();
+
+    expect(filter.disconnect).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledWith(
+      "Could not process intercepted response",
+      expect.any(Error),
+    );
   });
 
   it("ignores GraphQL requests outside the search page or for a selected job", () => {
