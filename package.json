@@ -44,7 +44,7 @@
     "prettier": "3.10.2",
     "vitest": "5.1.2",
     "web-ext": "10.9.0",
-    "webpack": "5.113.0",
+    "webpack": "5.114.2",
     "webpack-cli": "7.3.3"
   }
 }
